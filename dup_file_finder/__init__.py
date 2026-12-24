@@ -1,4 +1,4 @@
-"""Deduper - A Python library to find and manage duplicate files."""
+"""Duplicate File Finder - A Python library to find and manage duplicate files."""
 
 __version__ = "0.1.0"
 

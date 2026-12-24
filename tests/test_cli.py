@@ -59,6 +59,8 @@ class TestNoCommand(CliTestCase):
         code, out, _ = self.run_cli()
         self.assertEqual(code, 1)
         self.assertIn("usage:", out)
+        self.assertIn("Duplicate File Finder", out)
+        self.assertNotIn("Deduper", out)
 
 
 class TestScan(CliTestCase):
@@ -115,8 +117,15 @@ class TestDelete(CliTestCase):
         self.assert_exist(self.a, self.b, self.c, self.d)
 
     def test_dry_run_flag_is_the_default(self):
-        # --dry-run currently has no effect beyond the default
         self.assertEqual(self.run_cli("delete", "--dry-run"), self.run_cli("delete"))
+
+    def test_conflicting_flags(self):
+        for flags in (["--keep-first", "--keep-last"], ["--dry-run", "--confirm"]):
+            with self.subTest(flags=flags):
+                code, _, err = self.run_cli("delete", *flags)
+                self.assertEqual(code, 2)
+                self.assertIn("not allowed with argument", err)
+                self.assert_exist(self.a, self.b, self.c, self.d)
 
     def test_confirm_yes_keeps_first(self):
         code, out, _ = self.run_cli("delete", "--confirm", answer="yes")

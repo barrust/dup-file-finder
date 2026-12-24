@@ -5,6 +5,7 @@
 * Re-check files before deleting: groups from `DuplicateFileFinder` re-hash each file, skip files that changed, disappeared or were replaced by a symlink since the scan, and delete nothing from a group whose kept file changed. Dry runs report the same result
 * `DuplicateGroup` has a new optional `algorithm` field; groups built by hand without it are not re-checked
 * Skip files smaller than the new `min_size` setting (default 1 byte). Empty files all hash the same and used to be reported as one large duplicate group; `min_size=0` restores the old behavior
+* CLI: `--keep-first`/`--keep-last` and `--dry-run`/`--confirm` are mutually exclusive; combining them is an error instead of one silently winning
 
 ### Version 0.1.0
 
