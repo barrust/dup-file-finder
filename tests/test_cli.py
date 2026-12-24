@@ -30,7 +30,7 @@ class CliTestCase(unittest.TestCase):
             path.write_text("duplicate")
         self.c.write_text("unique")
 
-    def run_cli(self, *args, answer=None):
+    def run_cli(self, *args, answer=None, options=()):
         """Run the CLI; return (exit code, stdout, stderr).
 
         `answer` is typed at the confirmation prompt; pass EOFError to simulate end of input.
@@ -39,7 +39,7 @@ class CliTestCase(unittest.TestCase):
         code = 0
         prompt_kwargs = {"side_effect": answer} if answer is EOFError else {"return_value": answer}
         with (
-            mock.patch.object(sys, "argv", ["dupFileFinder", "--db", self.db_path, *args]),
+            mock.patch.object(sys, "argv", ["dupFileFinder", "--db", self.db_path, *options, *args]),
             mock.patch("builtins.input", **prompt_kwargs) as prompt,
             redirect_stdout(stdout),
             redirect_stderr(stderr),
@@ -77,6 +77,56 @@ class TestScan(CliTestCase):
         code, out, _ = self.run_cli("scan", str(self.scan_dir), "--no-recursive")
         self.assertEqual(code, 0)
         self.assertIn("Scanned 3 files", out)
+
+
+class TestScanOptions(CliTestCase):
+    def test_extensions(self):
+        (self.scan_dir / "photo.JPG").write_text("jpg")
+        (self.scan_dir / "notes.md").write_text("md")
+        # with or without the leading dot, any case
+        code, out, _ = self.run_cli("scan", str(self.scan_dir), "--extensions", ".jpg", "md")
+        self.assertEqual(code, 0)
+        self.assertIn("Scanned 2 files", out)
+
+    def test_ignore_hidden(self):
+        (self.scan_dir / ".hidden.txt").write_text("hidden")
+        (self.scan_dir / ".git").mkdir()
+        (self.scan_dir / ".git" / "config").write_text("hidden dir")
+        self.assertIn("Scanned 6 files", self.run_cli("scan", str(self.scan_dir))[1])
+        self.run_cli("clear", "--confirm")
+        code, out, _ = self.run_cli("scan", str(self.scan_dir), "--ignore-hidden")
+        self.assertEqual(code, 0)
+        self.assertIn("Scanned 4 files", out)
+
+    def test_min_size(self):
+        for name in ("small1.txt", "small2.txt"):
+            (self.scan_dir / name).write_text("abc")
+        self.assertIn("Scanned 6 files", self.run_cli("scan", str(self.scan_dir))[1])
+        self.run_cli("clear", "--confirm")
+        code, out, _ = self.run_cli("scan", str(self.scan_dir), options=["--min-size", "7"])
+        self.assertEqual(code, 0)
+        self.assertIn("Scanned 3 files", out)  # the three 9-byte duplicates; "unique" is 6 bytes
+
+    def test_negative_min_size(self):
+        code, _, err = self.run_cli("stats", options=["--min-size", "-1"])
+        self.assertEqual(code, 1)
+        self.assertIn("min_size", err)
+
+    def test_algorithm(self):
+        code, _, _ = self.run_cli("scan", str(self.scan_dir), options=["--algorithm", "md5"])
+        self.assertEqual(code, 0)
+        code, out, _ = self.run_cli("find", options=["--algorithm", "md5"])
+        self.assertEqual(code, 0)
+        self.assertIn("Found 1 groups of duplicate files:", out)
+        # the database remembers md5; using the default sha256 with it is an error
+        code, _, err = self.run_cli("find")
+        self.assertEqual(code, 1)
+        self.assertIn("algorithm=md5", err)
+
+    def test_unknown_algorithm(self):
+        code, _, err = self.run_cli("stats", options=["--algorithm", "sha1"])
+        self.assertEqual(code, 2)
+        self.assertIn("argument --algorithm: invalid choice", err)
 
 
 class TestFind(CliTestCase):
