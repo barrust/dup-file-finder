@@ -167,6 +167,9 @@ class DuplicateFileFinder:
         if not directory.is_dir():
             raise NotADirectoryError(f"Not a directory: {directory}")
         wanted = None if extensions is None else {ext.lower() for ext in extensions}
+        # never store our own database or SQLite's side files, which change while scanning
+        own_db = str(Path(self.db_path).resolve())
+        own_files = {own_db + suffix for suffix in ("", "-journal", "-wal", "-shm")}
         with self._connect() as conn:
             cursor = conn.cursor()
             files_scanned = 0
@@ -176,8 +179,11 @@ class DuplicateFileFinder:
                     dirs.clear()
                 elif self.ignore_hidden:
                     dirs[:] = [d for d in dirs if not d.startswith(".")]
+                resolved_root = Path(root).resolve()
                 for file in files:
                     file_path = Path(root) / file
+                    if str(resolved_root / file) in own_files:
+                        continue
                     if self.ignore_hidden and file_path.name.startswith("."):
                         continue
                     if (wanted is None or file_path.suffix.lower() in wanted) and self._store_file(cursor, file_path):

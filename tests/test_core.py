@@ -905,5 +905,24 @@ class TestMinSize(unittest.TestCase):
             DuplicateFileFinder(db_path=self.db_path, min_size=-1)
 
 
+class TestDatabaseNotScanned(unittest.TestCase):
+    """The finder's own database (and SQLite's side files) is never stored as a scanned file."""
+
+    def setUp(self):
+        self.test_dir = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.test_dir, ignore_errors=True)
+
+    def test_database_in_scanned_directory(self):
+        (self.test_dir / "a.txt").write_text("a")
+        for suffix in ("-journal", "-wal", "-shm"):
+            (self.test_dir / f"test.db{suffix}").write_text("sqlite side file")
+        (self.test_dir / "other.db").write_text("not ours")
+        finder = DuplicateFileFinder(db_path=self.test_dir / "test.db")
+        self.assertEqual(finder.scan_directory(self.test_dir), 2)
+        self.assertEqual(
+            set(finder.get_scanned_files()), {str(self.test_dir / "a.txt"), str(self.test_dir / "other.db")}
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
