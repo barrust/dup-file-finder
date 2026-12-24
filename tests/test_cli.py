@@ -1,0 +1,190 @@
+"""Tests for the dupFileFinder command-line interface."""
+
+import io
+import shutil
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+from dup_file_finder import cli
+
+
+class CliTestCase(unittest.TestCase):
+    """Runs cli.main() against a temporary directory and database."""
+
+    def setUp(self):
+        self.test_dir = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.test_dir, ignore_errors=True)
+        self.db_path = str(self.test_dir / "test.db")
+        self.scan_dir = self.test_dir / "scan"
+        (self.scan_dir / "sub").mkdir(parents=True)
+        # a.txt, b.txt and sub/d.txt are duplicates; c.txt is unique
+        self.a = self.scan_dir / "a.txt"
+        self.b = self.scan_dir / "b.txt"
+        self.c = self.scan_dir / "c.txt"
+        self.d = self.scan_dir / "sub" / "d.txt"
+        for path in (self.a, self.b, self.d):
+            path.write_text("duplicate")
+        self.c.write_text("unique")
+
+    def run_cli(self, *args, answer=None):
+        """Run the CLI; return (exit code, stdout, stderr). `answer` is typed at the confirmation prompt."""
+        stdout, stderr = io.StringIO(), io.StringIO()
+        code = 0
+        with (
+            mock.patch.object(sys, "argv", ["dupFileFinder", "--db", self.db_path, *args]),
+            mock.patch("builtins.input", return_value=answer) as prompt,
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            try:
+                cli.main()
+            except SystemExit as e:
+                code = e.code
+        if answer is None:
+            prompt.assert_not_called()
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def scan(self):
+        code, out, _ = self.run_cli("scan", str(self.scan_dir))
+        self.assertEqual(code, 0)
+        return out
+
+
+class TestNoCommand(CliTestCase):
+    def test_prints_help(self):
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn("usage:", out)
+
+
+class TestScan(CliTestCase):
+    def test_recursive(self):
+        out = self.scan()
+        self.assertIn(f"Scanning directory: {self.scan_dir}", out)
+        self.assertIn("Scanned 4 files", out)
+
+    def test_no_recursive(self):
+        code, out, _ = self.run_cli("scan", str(self.scan_dir), "--no-recursive")
+        self.assertEqual(code, 0)
+        self.assertIn("Scanned 3 files", out)
+
+
+class TestFind(CliTestCase):
+    def test_empty_database(self):
+        code, out, _ = self.run_cli("find")
+        self.assertEqual(code, 0)
+        self.assertIn("No duplicate files found", out)
+
+    def test_summary(self):
+        self.scan()
+        code, out, _ = self.run_cli("find")
+        self.assertEqual(code, 0)
+        self.assertIn("Found 1 groups of duplicate files:", out)
+        self.assertIn("Total duplicate files: 2", out)
+        self.assertNotIn(str(self.a), out)
+
+    def test_show_all(self):
+        self.scan()
+        code, out, _ = self.run_cli("find", "--show-all")
+        self.assertEqual(code, 0)
+        for path in (self.a, self.b, self.d):
+            self.assertIn(f"  - {path}", out)
+        self.assertNotIn(str(self.c), out)
+
+
+class TestDelete(CliTestCase):
+    def setUp(self):
+        super().setUp()
+        self.scan()
+
+    def assert_exist(self, *paths):
+        for path in paths:
+            self.assertTrue(path.exists(), path)
+
+    def test_dry_run_by_default(self):
+        code, out, _ = self.run_cli("delete")
+        self.assertEqual(code, 0)
+        self.assertIn("DRY RUN MODE", out)
+        self.assertIn("Would delete 2 files:", out)
+        self.assertIn(f"  - {self.b}", out)
+        self.assertIn(f"  - {self.d}", out)
+        self.assert_exist(self.a, self.b, self.c, self.d)
+
+    def test_dry_run_flag_is_the_default(self):
+        # --dry-run currently has no effect beyond the default
+        self.assertEqual(self.run_cli("delete", "--dry-run"), self.run_cli("delete"))
+
+    def test_confirm_yes_keeps_first(self):
+        code, out, _ = self.run_cli("delete", "--confirm", answer="yes")
+        self.assertEqual(code, 0)
+        self.assertIn("Deleted 2 files:", out)
+        self.assert_exist(self.a, self.c)
+        self.assertFalse(self.b.exists())
+        self.assertFalse(self.d.exists())
+
+    def test_confirm_yes_keep_last(self):
+        code, out, _ = self.run_cli("delete", "--confirm", "--keep-last", answer="yes")
+        self.assertEqual(code, 0)
+        self.assertIn("Deleted 2 files:", out)
+        self.assert_exist(self.c, self.d)
+        self.assertFalse(self.a.exists())
+        self.assertFalse(self.b.exists())
+
+    def test_confirm_no_cancels(self):
+        code, out, _ = self.run_cli("delete", "--confirm", answer="no")
+        self.assertEqual(code, 0)
+        self.assertIn("Operation cancelled", out)
+        self.assert_exist(self.a, self.b, self.c, self.d)
+
+    def test_nothing_to_delete(self):
+        self.run_cli("delete", "--confirm", answer="yes")
+        code, out, _ = self.run_cli("delete")
+        self.assertEqual(code, 0)
+        self.assertIn("No duplicate files to delete", out)
+
+
+class TestStats(CliTestCase):
+    def setUp(self):
+        super().setUp()
+        self.scan()
+
+    def test_stats(self):
+        code, out, _ = self.run_cli("stats")
+        self.assertEqual(code, 0)
+        self.assertIn("Total files: 4", out)
+        self.assertIn("Unique files: 1", out)
+        self.assertIn("Duplicate files: 3", out)
+        self.assertIn("Duplicate groups: 1", out)
+        self.assertNotIn("by file extension", out)
+
+    def test_by_extension(self):
+        code, out, _ = self.run_cli("stats", "--by-extension")
+        self.assertEqual(code, 0)
+        self.assertIn("Statistics by file extension:", out)
+        self.assertIn(".txt: 4 file(s), 33 bytes", out)
+
+
+class TestClear(CliTestCase):
+    def setUp(self):
+        super().setUp()
+        self.scan()
+
+    def test_requires_confirm(self):
+        code, out, _ = self.run_cli("clear")
+        self.assertEqual(code, 1)
+        self.assertIn("Use --confirm to proceed", out)
+        self.assertIn("Total files: 4", self.run_cli("stats")[1])
+
+    def test_confirm(self):
+        code, out, _ = self.run_cli("clear", "--confirm")
+        self.assertEqual(code, 0)
+        self.assertIn("Database cleared", out)
+        self.assertIn("Total files: 0", self.run_cli("stats")[1])
+
+
+if __name__ == "__main__":
+    unittest.main()
