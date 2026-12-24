@@ -120,7 +120,11 @@ def main():
             print("Use --confirm to actually delete files")
         else:
             print("WARNING: This will permanently delete files!")
-            response = input("Are you sure you want to continue? (yes/no): ")
+            try:
+                response = input("Are you sure you want to continue? (yes/no): ")
+            except EOFError:  # no input (e.g. run from a script); treat as "no"
+                print()
+                response = ""
             if response.lower() != "yes":
                 print("Operation cancelled")
                 sys.exit(0)
