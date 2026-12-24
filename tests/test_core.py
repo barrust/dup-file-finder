@@ -826,6 +826,22 @@ class TestVerifyBeforeDelete(unittest.TestCase):
         self.b.unlink()
         self.assertEqual(self.finder.delete_duplicates(keep_first=True, dry_run=True), [str(self.c)])
 
+    def test_hash_collision_is_not_deleted(self):
+        # Simulate two different files with the same hash (MD5 collisions can be crafted on purpose)
+        scan_dir = self.test_dir / "collision"
+        scan_dir.mkdir()
+        (scan_dir / "x.bin").write_bytes(b"content one")
+        (scan_dir / "y.bin").write_bytes(b"content two")
+        finder = DuplicateFileFinder(db_path=self.test_dir / "collision.db", algorithm="md5")
+        with (
+            mock.patch("dup_file_finder.core.calculate_partial_hash", return_value="0" * 32),
+            mock.patch("dup_file_finder.core.calculate_hash", return_value="0" * 32),
+        ):
+            finder.scan_directory(scan_dir)
+            self.assertEqual(len(finder.find_duplicates()), 1)
+            self.assertEqual(finder.delete_duplicates(keep_first=True, dry_run=False), [])
+        self.assertEqual((scan_dir / "y.bin").read_bytes(), b"content two")
+
     def replace_with_symlink(self, path, target):
         path.unlink()
         try:
@@ -903,6 +919,25 @@ class TestMinSize(unittest.TestCase):
     def test_negative_min_size(self):
         with self.assertRaises(ValueError):
             DuplicateFileFinder(db_path=self.db_path, min_size=-1)
+
+
+class TestDatabaseNotScanned(unittest.TestCase):
+    """The finder's own database (and SQLite's side files) is never stored as a scanned file."""
+
+    def setUp(self):
+        self.test_dir = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.test_dir, ignore_errors=True)
+
+    def test_database_in_scanned_directory(self):
+        (self.test_dir / "a.txt").write_text("a")
+        for suffix in ("-journal", "-wal", "-shm"):
+            (self.test_dir / f"test.db{suffix}").write_text("sqlite side file")
+        (self.test_dir / "other.db").write_text("not ours")
+        finder = DuplicateFileFinder(db_path=self.test_dir / "test.db")
+        self.assertEqual(finder.scan_directory(self.test_dir), 2)
+        self.assertEqual(
+            set(finder.get_scanned_files()), {str(self.test_dir / "a.txt"), str(self.test_dir / "other.db")}
+        )
 
 
 if __name__ == "__main__":

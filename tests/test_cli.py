@@ -31,12 +31,16 @@ class CliTestCase(unittest.TestCase):
         self.c.write_text("unique")
 
     def run_cli(self, *args, answer=None):
-        """Run the CLI; return (exit code, stdout, stderr). `answer` is typed at the confirmation prompt."""
+        """Run the CLI; return (exit code, stdout, stderr).
+
+        `answer` is typed at the confirmation prompt; pass EOFError to simulate end of input.
+        """
         stdout, stderr = io.StringIO(), io.StringIO()
         code = 0
+        prompt_kwargs = {"side_effect": answer} if answer is EOFError else {"return_value": answer}
         with (
             mock.patch.object(sys, "argv", ["dupFileFinder", "--db", self.db_path, *args]),
-            mock.patch("builtins.input", return_value=answer) as prompt,
+            mock.patch("builtins.input", **prompt_kwargs) as prompt,
             redirect_stdout(stdout),
             redirect_stderr(stderr),
         ):
@@ -59,6 +63,8 @@ class TestNoCommand(CliTestCase):
         code, out, _ = self.run_cli()
         self.assertEqual(code, 1)
         self.assertIn("usage:", out)
+        self.assertIn("Duplicate File Finder", out)
+        self.assertNotIn("Deduper", out)
 
 
 class TestScan(CliTestCase):
@@ -115,8 +121,15 @@ class TestDelete(CliTestCase):
         self.assert_exist(self.a, self.b, self.c, self.d)
 
     def test_dry_run_flag_is_the_default(self):
-        # --dry-run currently has no effect beyond the default
         self.assertEqual(self.run_cli("delete", "--dry-run"), self.run_cli("delete"))
+
+    def test_conflicting_flags(self):
+        for flags in (["--keep-first", "--keep-last"], ["--dry-run", "--confirm"]):
+            with self.subTest(flags=flags):
+                code, _, err = self.run_cli("delete", *flags)
+                self.assertEqual(code, 2)
+                self.assertIn("not allowed with argument", err)
+                self.assert_exist(self.a, self.b, self.c, self.d)
 
     def test_confirm_yes_keeps_first(self):
         code, out, _ = self.run_cli("delete", "--confirm", answer="yes")
@@ -138,6 +151,14 @@ class TestDelete(CliTestCase):
         code, out, _ = self.run_cli("delete", "--confirm", answer="no")
         self.assertEqual(code, 0)
         self.assertIn("Operation cancelled", out)
+        self.assert_exist(self.a, self.b, self.c, self.d)
+
+    def test_confirm_without_input_cancels(self):
+        # e.g. run from a script or cron with nothing on standard input
+        code, out, err = self.run_cli("delete", "--confirm", answer=EOFError)
+        self.assertEqual(code, 0)
+        self.assertIn("Operation cancelled", out)
+        self.assertEqual(err, "")
         self.assert_exist(self.a, self.b, self.c, self.d)
 
     def test_nothing_to_delete(self):

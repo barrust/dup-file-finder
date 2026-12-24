@@ -1,4 +1,4 @@
-"""Command-line interface for deduper."""
+"""Command-line interface for Duplicate File Finder."""
 
 import argparse
 import sys
@@ -8,7 +8,7 @@ from dup_file_finder.core import DuplicateFileFinder
 
 def main():
     """Main CLI entry point."""
-    parser = argparse.ArgumentParser(description="Deduper - Find and manage duplicate files")
+    parser = argparse.ArgumentParser(description="Duplicate File Finder - Find and manage duplicate files")
     parser.add_argument(
         "--db",
         default="deduper.db",
@@ -36,18 +36,20 @@ def main():
 
     # Delete command
     delete_parser = subparsers.add_parser("delete", help="Delete duplicate files")
-    delete_parser.add_argument(
+    keep_group = delete_parser.add_mutually_exclusive_group()
+    keep_group.add_argument(
         "--keep-first",
         action="store_true",
         help="Keep the first file (alphabetically) - default",
     )
-    delete_parser.add_argument("--keep-last", action="store_true", help="Keep the last file (alphabetically)")
-    delete_parser.add_argument(
+    keep_group.add_argument("--keep-last", action="store_true", help="Keep the last file (alphabetically)")
+    mode_group = delete_parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
         "--dry-run",
         action="store_true",
         help="Show what would be deleted without actually deleting - default",
     )
-    delete_parser.add_argument(
+    mode_group.add_argument(
         "--confirm",
         action="store_true",
         help="Actually delete files (disables dry-run)",
@@ -118,7 +120,11 @@ def main():
             print("Use --confirm to actually delete files")
         else:
             print("WARNING: This will permanently delete files!")
-            response = input("Are you sure you want to continue? (yes/no): ")
+            try:
+                response = input("Are you sure you want to continue? (yes/no): ")
+            except EOFError:  # no input (e.g. run from a script); treat as "no"
+                print()
+                response = ""
             if response.lower() != "yes":
                 print("Operation cancelled")
                 sys.exit(0)

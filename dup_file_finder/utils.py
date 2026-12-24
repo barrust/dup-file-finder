@@ -1,4 +1,4 @@
-"""Utility functions for deduper."""
+"""Utility functions for Duplicate File Finder."""
 
 import hashlib
 import os

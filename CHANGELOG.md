@@ -5,6 +5,10 @@
 * Re-check files before deleting: groups from `DuplicateFileFinder` re-hash each file, skip files that changed, disappeared or were replaced by a symlink since the scan, and delete nothing from a group whose kept file changed. Dry runs report the same result
 * `DuplicateGroup` has a new optional `algorithm` field; groups built by hand without it are not re-checked
 * Skip files smaller than the new `min_size` setting (default 1 byte). Empty files all hash the same and used to be reported as one large duplicate group; `min_size=0` restores the old behavior
+* CLI: `--keep-first`/`--keep-last` and `--dry-run`/`--confirm` are mutually exclusive; combining them is an error instead of one silently winning
+* CLI: `delete --confirm` with no input to answer the prompt (a script, cron, a pipe) cancels instead of crashing with `EOFError`
+* Scanning a directory that contains the finder's own database (e.g. the default `deduper.db` in the current directory) no longer stores the database or its SQLite side files as scanned files
+* Before deleting, each file is compared byte for byte with the kept copy, so files that only share a hash (MD5 collisions can be crafted) are never deleted
 
 ### Version 0.1.0
 
