@@ -75,12 +75,20 @@ def main():
         parser.print_help()
         sys.exit(1)
 
-    finder = DuplicateFileFinder(db_path=args.db)
+    try:
+        finder = DuplicateFileFinder(db_path=args.db)
+    except ValueError as e:  # database created with different hash settings
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
 
     if args.command == "scan":
         print(f"Scanning directory: {args.directory}")
         recursive = not args.no_recursive
-        count = finder.scan_directory(args.directory, recursive=recursive)
+        try:
+            count = finder.scan_directory(args.directory, recursive=recursive)
+        except (FileNotFoundError, NotADirectoryError) as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
         print(f"Scanned {count} files")
 
     elif args.command == "find":
