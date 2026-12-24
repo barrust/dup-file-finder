@@ -783,5 +783,79 @@ class TestHiddenDirectories(unittest.TestCase):
         self.assertEqual(finder.scan_directory(self.scan_dir / ".hidden"), 1)
 
 
+class TestVerifyBeforeDelete(unittest.TestCase):
+    """Files changed since the scan are not deleted."""
+
+    def setUp(self):
+        self.test_dir = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.test_dir, ignore_errors=True)
+        scan_dir = self.test_dir / "scan"
+        scan_dir.mkdir()
+        self.a, self.b, self.c = (scan_dir / name for name in ("a.txt", "b.txt", "c.txt"))
+        for path in (self.a, self.b, self.c):
+            path.write_text("same")
+        self.finder = DuplicateFileFinder(db_path=self.test_dir / "test.db")
+        self.finder.scan_directory(scan_dir)
+
+    def test_changed_candidate_is_kept(self):
+        self.b.write_text("edited")
+        deleted = self.finder.delete_duplicates(keep_first=True, dry_run=False)
+        self.assertEqual(deleted, [str(self.c)])
+        self.assertTrue(self.a.exists())
+        self.assertEqual(self.b.read_text(), "edited")
+        self.assertFalse(self.c.exists())
+
+    def test_changed_kept_file_skips_group(self):
+        # a is the copy that would be kept; if it changed, deleting b and c would lose the content
+        self.a.write_text("edited")
+        self.assertEqual(self.finder.delete_duplicates(keep_first=True, dry_run=False), [])
+        for path in (self.a, self.b, self.c):
+            self.assertTrue(path.exists())
+
+    def test_dry_run_matches(self):
+        self.b.write_text("edited")
+        self.assertEqual(self.finder.delete_duplicates(keep_first=True, dry_run=True), [str(self.c)])
+
+    def test_group_from_finder(self):
+        (group,) = self.finder.get_duplicate_groups()
+        self.b.write_text("edited")
+        self.assertEqual(group.delete_duplicates_alt(0, dry_run=False), [str(self.c)])
+        self.assertEqual(self.b.read_text(), "edited")
+
+    def test_missing_file_is_skipped(self):
+        self.b.unlink()
+        self.assertEqual(self.finder.delete_duplicates(keep_first=True, dry_run=True), [str(self.c)])
+
+    def replace_with_symlink(self, path, target):
+        path.unlink()
+        try:
+            path.symlink_to(target)
+        except OSError as e:  # e.g. Windows without symlink privileges
+            self.skipTest(f"cannot create symlinks: {e}")
+
+    def test_kept_file_replaced_by_symlink(self):
+        # a now points at b; deleting b (and c) would leave a dangling link and no copy of the content
+        self.replace_with_symlink(self.a, self.b)
+        self.assertEqual(self.finder.delete_duplicates(keep_first=True, dry_run=False), [])
+        self.assertEqual(self.a.read_text(), "same")
+        self.assertTrue(self.c.exists())
+
+    def test_candidate_replaced_by_symlink(self):
+        self.replace_with_symlink(self.b, self.a)
+        self.assertEqual(self.finder.delete_duplicates(keep_first=True, dry_run=True), [str(self.c)])
+
+    def test_symlinked_parent_directory(self):
+        # the scanned directory is swapped for a symlink to another directory with the same names and content
+        scan_dir = self.a.parent
+        other = self.test_dir / "other"
+        shutil.copytree(scan_dir, other)
+        shutil.rmtree(scan_dir)
+        try:
+            scan_dir.symlink_to(other, target_is_directory=True)
+        except OSError as e:
+            self.skipTest(f"cannot create symlinks: {e}")
+        self.assertEqual(self.finder.delete_duplicates(keep_first=True, dry_run=True), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,7 @@
 
 import os
 import sqlite3
+import stat
 from collections.abc import Iterator
 from contextlib import closing
 from dataclasses import dataclass
@@ -274,7 +275,9 @@ class DuplicateFileFinder:
             for hash_val, files in groups.items():
                 file_paths = [p for p, _ in files]
                 file_size = files[0][1] if files else 0
-                duplicates[hash_val] = DuplicateGroup(hash_=hash_val, file_size=file_size, file_paths=tuple(file_paths))
+                duplicates[hash_val] = DuplicateGroup(
+                    hash_=hash_val, file_size=file_size, file_paths=tuple(file_paths), algorithm=self.algorithm
+                )
         return duplicates
 
     def _update_partial_hashes(self, cursor):
@@ -434,11 +437,21 @@ class DuplicateFileFinder:
 
 @dataclass(frozen=True, kw_only=True, slots=True)
 class DuplicateGroup:
-    """Represents a group of duplicate files."""
+    """Represents a group of duplicate files.
+
+    Attributes:
+        hash_: Full hash shared by the files
+        file_paths: Paths of the files in the group
+        file_size: Size of each file in bytes
+        algorithm: Hash algorithm that produced hash_. When set (groups from DuplicateFileFinder), each file is
+            re-hashed before deleting and files that no longer match are left alone. When None, files are not
+            checked.
+    """
 
     hash_: str
     file_paths: tuple[str, ...]
     file_size: int
+    algorithm: str | None = None
 
     def __post_init__(self):
         object.__setattr__(self, "file_paths", tuple(self.file_paths))
@@ -496,19 +509,39 @@ class DuplicateGroup:
             dry_run: If True, only return files that would be deleted without deleting
 
         Returns:
-            List of file paths that were (or would be) deleted
+            List of file paths that were (or would be) deleted. If algorithm is set, files whose content no
+            longer matches hash_ are skipped, and nothing is deleted if the kept file no longer matches.
 
         Raises:
             ValueError: If keep_path is not None and not in the group
         """
         if keep_path is not None and keep_path not in self.file_paths:
             raise ValueError(f"{keep_path!r} is not in this group; pass one of its file_paths, or None to delete all")
+        if keep_path is not None and not self._unchanged(keep_path):
+            return []
         deleted_files = []
         for file_path in self.file_paths:
             if keep_path is None or file_path != keep_path:
+                if not self._unchanged(file_path):
+                    continue
                 if not dry_run:
                     if safe_remove(file_path):
                         deleted_files.append(file_path)
                 else:
                     deleted_files.append(file_path)
         return deleted_files
+
+    def _unchanged(self, file_path: str) -> bool:
+        """Return True if the file is still the scanned file and has the group's hash.
+
+        Stored paths are resolved, so a path that is now a symlink, or sits under a symlinked directory, is
+        no longer the file that was scanned. Groups without an algorithm are not checked.
+        """
+        if self.algorithm is None:
+            return True
+        try:
+            if not stat.S_ISREG(os.lstat(file_path).st_mode) or os.path.realpath(file_path) != file_path:
+                return False
+            return calculate_hash(Path(file_path), self.algorithm) == self.hash_
+        except OSError:
+            return False

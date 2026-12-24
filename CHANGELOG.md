@@ -1,5 +1,10 @@
 # Changelog
 
+### Unreleased
+
+* Re-check files before deleting: groups from `DuplicateFileFinder` re-hash each file, skip files that changed, disappeared or were replaced by a symlink since the scan, and delete nothing from a group whose kept file changed. Dry runs report the same result
+* `DuplicateGroup` has a new optional `algorithm` field; groups built by hand without it are not re-checked
+
 ### Version 0.1.0
 
 * Drop support for Python 3.10 (end of life); Python 3.11 or newer is required
