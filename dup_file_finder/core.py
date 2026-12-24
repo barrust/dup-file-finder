@@ -51,7 +51,7 @@ class DuplicateFileFinder:
             batch_size: Number of files to process before committing to the database
             algorithm: Hashing algorithm to use (md5, sha256)
             partial_hash_size: Number of bytes to read for partial hashing, default 8KB
-            ignore_hidden: Whether to ignore hidden files
+            ignore_hidden: Whether to skip hidden files and directories (names starting with '.')
             db_path: Path to the SQLite database file
 
         Raises:
@@ -166,6 +166,8 @@ class DuplicateFileFinder:
             for root, dirs, files in os.walk(directory):
                 if not recursive:
                     dirs.clear()
+                elif self.ignore_hidden:
+                    dirs[:] = [d for d in dirs if not d.startswith(".")]
                 for file in files:
                     file_path = Path(root) / file
                     if self.ignore_hidden and file_path.name.startswith("."):

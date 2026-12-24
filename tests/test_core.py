@@ -757,5 +757,31 @@ class TestRescan(unittest.TestCase):
         self.assertIn(str(self.dir1 / "c.jpg"), set(self.finder.get_scanned_files()))
 
 
+class TestHiddenDirectories(unittest.TestCase):
+    """ignore_hidden skips hidden directories as well as hidden files."""
+
+    def setUp(self):
+        self.test_dir = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.test_dir, ignore_errors=True)
+        self.scan_dir = self.test_dir / "scan"
+        for sub in ("visible", ".hidden"):
+            (self.scan_dir / sub).mkdir(parents=True)
+            (self.scan_dir / sub / "file.txt").write_text(sub)
+        self.db_path = self.test_dir / "test.db"
+
+    def test_hidden_directory_skipped(self):
+        finder = DuplicateFileFinder(db_path=self.db_path, ignore_hidden=True)
+        self.assertEqual(finder.scan_directory(self.scan_dir), 1)
+        self.assertEqual(list(finder.get_scanned_files()), [str(self.scan_dir / "visible" / "file.txt")])
+
+    def test_hidden_directory_included_by_default(self):
+        finder = DuplicateFileFinder(db_path=self.db_path)
+        self.assertEqual(finder.scan_directory(self.scan_dir), 2)
+
+    def test_explicit_hidden_root_is_scanned(self):
+        finder = DuplicateFileFinder(db_path=self.db_path, ignore_hidden=True)
+        self.assertEqual(finder.scan_directory(self.scan_dir / ".hidden"), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
