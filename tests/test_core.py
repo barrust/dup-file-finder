@@ -959,5 +959,55 @@ class TestDatabaseNotScanned(unittest.TestCase):
         )
 
 
+class TestSizeFirst(unittest.TestCase):
+    """Partial hashes are only computed for files that share their size with another file."""
+
+    def setUp(self):
+        self.test_dir = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.test_dir, ignore_errors=True)
+        self.dir1 = self.test_dir / "dir1"
+        self.dir1.mkdir()
+        self.finder = DuplicateFileFinder(db_path=self.test_dir / "test.db")
+
+    def test_unique_sizes_are_not_read(self):
+        for i, content in enumerate(["a", "bb", "ccc", "dddd"]):
+            (self.dir1 / f"unique{i}").write_text(content)
+        (self.dir1 / "dup1").write_text("same size")
+        (self.dir1 / "dup2").write_text("same size")
+        with mock.patch("dup_file_finder.core.calculate_partial_hash", wraps=utils.calculate_partial_hash) as partial:
+            self.assertEqual(self.finder.scan_directory(self.dir1), 6)
+        self.assertEqual({Path(c.args[0]).name for c in partial.call_args_list}, {"dup1", "dup2"})
+        (group,) = self.finder.find_duplicates().values()
+        self.assertEqual(set(group), {str(self.dir1 / "dup1"), str(self.dir1 / "dup2")})
+        self.assertEqual(self.finder.get_statistics()["total_files"], 6)
+
+    def test_same_size_found_in_a_later_scan(self):
+        (self.dir1 / "a.txt").write_text("hello")
+        self.finder.scan_directory(self.dir1)
+        dir2 = self.test_dir / "dir2"
+        dir2.mkdir()
+        (dir2 / "b.txt").write_text("hello")
+        self.finder.scan_directory(dir2)
+        (group,) = self.finder.find_duplicates().values()
+        self.assertEqual(set(group), {str(self.dir1 / "a.txt"), str(dir2 / "b.txt")})
+
+    def test_unreadable_when_hashing(self):
+        (self.dir1 / "a.txt").write_text("hello")
+        (self.dir1 / "b.txt").write_text("hello")
+        real = utils.calculate_partial_hash
+
+        def fail_for_b(file_path, *args, **kwargs):
+            if Path(file_path).name == "b.txt":
+                raise PermissionError("denied")
+            return real(file_path, *args, **kwargs)
+
+        with mock.patch("dup_file_finder.core.calculate_partial_hash", side_effect=fail_for_b):
+            self.finder.scan_directory(self.dir1)
+        self.assertEqual(list(self.finder.get_scanned_files()), [str(self.dir1 / "a.txt")])
+        with closing(sqlite3.connect(self.test_dir / "test.db")) as conn:
+            rows = conn.execute("SELECT path, error_type FROM unreadable_files").fetchall()
+        self.assertEqual(rows, [(str(self.dir1 / "b.txt"), "PermissionError")])
+
+
 if __name__ == "__main__":
     unittest.main()

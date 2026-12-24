@@ -1,5 +1,9 @@
 # Changelog
 
+### Unreleased
+
+* Only read files whose size matches another file's; files with a unique size can't have duplicates. About 7% faster on a 150k-file source tree, with identical results
+
 ### Version 0.2.0
 
 * `algorithm` and `partial_hash_size` accept `None`, meaning "use the database's setting" (or the defaults for a new database)

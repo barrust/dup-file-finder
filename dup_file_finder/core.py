@@ -229,6 +229,9 @@ class DuplicateFileFinder:
     def _store_file(self, cursor, file_path: Path) -> bool:
         """Store file information in the database.
 
+        The file is not read here: its partial hash is left empty ('') and only computed if another file has
+        the same size (see _fill_partial_hashes).
+
         Returns:
             False if the file is smaller than min_size and was skipped, True otherwise
         """
@@ -239,13 +242,12 @@ class DuplicateFileFinder:
             abs_path = str(file_path.resolve())
             filename = file_path.stem
             extension = file_path.suffix.lower()
-            partial_hash = calculate_partial_hash(file_path, self.algorithm, self.partial_hash_size)
             cursor.execute(
                 """
                 INSERT OR REPLACE INTO files (path, filename, extension, partial_hash, hash, size)
-                VALUES (?, ?, ?, ?, NULL, ?)
+                VALUES (?, ?, ?, '', NULL, ?)
                 """,
-                (abs_path, filename, extension, partial_hash, file_size),
+                (abs_path, filename, extension, file_size),
             )
         except OSError as e:  # includes PermissionError
             self._log_unreadable_file(cursor, file_path, type(e).__name__)
@@ -312,16 +314,42 @@ class DuplicateFileFinder:
                 )
         return duplicates
 
+    def _fill_partial_hashes(self, cursor):
+        """Compute partial hashes for files whose size matches another file's; other sizes can't be duplicates.
+
+        A file that can no longer be read is logged as unreadable and removed.
+        """
+        cursor.execute(
+            """
+            SELECT path
+            FROM files
+            WHERE partial_hash = '' AND size IN (
+                SELECT size FROM files WHERE size >= ? GROUP BY size HAVING COUNT(*) > 1
+            )
+            """,
+            (self.min_size,),
+        )
+        for (path,) in cursor.fetchall():
+            file_path = Path(path)
+            try:
+                partial_hash = calculate_partial_hash(file_path, self.algorithm, self.partial_hash_size)
+                cursor.execute("UPDATE files SET partial_hash = ? WHERE path = ?", (partial_hash, path))
+            except OSError as e:
+                self._log_unreadable_file(cursor, file_path, type(e).__name__)
+                cursor.execute("DELETE FROM files WHERE path = ?", (path,))
+
     def _update_partial_hashes(self, cursor):
         """Compute full hashes for files whose (partial_hash, size) collides with another file.
 
-        Files that already have a full hash are skipped.
+        Partial hashes are filled in first, for sizes shared by more than one file. Files that already have a
+        full hash are skipped.
         """
+        self._fill_partial_hashes(cursor)
         cursor.execute(
             """
             SELECT partial_hash, size
             FROM files
-            WHERE size >= ?
+            WHERE size >= ? AND partial_hash != ''
             GROUP BY partial_hash, size
             HAVING COUNT(*) > 1
             """,
