@@ -15,6 +15,17 @@ _SUPPORTED_ALGORITHMS = ("md5", "sha256")
 _LEGACY_SETTINGS = {"algorithm": "sha256", "partial_hash_size": "8192"}
 
 
+def _file_exists(path: str) -> bool:
+    """Return False only if the file is gone; other errors (e.g. permissions) count as existing."""
+    try:
+        os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        return True
+    return True
+
+
 class DuplicateFileFinder:
     """A class to find and manage duplicate files."""
 
@@ -164,12 +175,20 @@ class DuplicateFileFinder:
                         files_scanned += 1
                         if files_scanned % self.batch_size == 0:
                             conn.commit()
+            self._remove_missing_files(cursor, directory)
             conn.commit()
 
             # After scanning, update full hashes for candidates
             self._update_partial_hashes(cursor)
             conn.commit()
         return files_scanned
+
+    def _remove_missing_files(self, cursor, directory: Path):
+        """Delete rows for files under the directory that no longer exist."""
+        prefix = os.path.join(directory.resolve(), "")
+        cursor.execute("SELECT path FROM files WHERE substr(path, 1, ?) = ?", (len(prefix), prefix))
+        missing = [(path,) for (path,) in cursor.fetchall() if not _file_exists(path)]
+        cursor.executemany("DELETE FROM files WHERE path = ?", missing)
 
     def _log_unreadable_file(self, cursor, file_path: Path, error_type: str):
         """Log unreadable file information in the database."""
