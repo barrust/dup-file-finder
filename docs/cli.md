@@ -7,11 +7,16 @@ This page documents the available commands and options for the Dup File Finder C
 ## Usage
 
 ```sh
-dupFileFinder [--db PATH] <command> [options]
+dupFileFinder [--db PATH] [--algorithm {md5,sha256}] [--min-size BYTES] <command> [options]
 ```
 
 - `--db PATH`
   Path to the database file (default: `deduper.db`).
+- `--algorithm {md5,sha256}`
+  Hash algorithm (default: `sha256`). A database keeps the algorithm it was created with; pass the same
+  `--algorithm` for every command that uses it.
+- `--min-size BYTES`
+  Ignore files smaller than this (default: `1`, which skips empty files; `0` includes them).
 
 ---
 
@@ -24,11 +29,14 @@ Scan a directory for files and add them to the database.
 **Usage:**
 
 ```sh
-dupFileFinder scan <directory> [--no-recursive]
+dupFileFinder scan <directory> [--no-recursive] [--extensions EXT [EXT ...]] [--ignore-hidden]
 ```
 
 - `directory` (required): Directory to scan.
 - `--no-recursive`: Don't scan subdirectories (default is recursive).
+- `--extensions EXT [EXT ...]`: Only scan files with these extensions, e.g. `--extensions .jpg png`
+  (case-insensitive; the leading dot is optional).
+- `--ignore-hidden`: Skip hidden files and directories (names starting with `.`).
 
 ---
 
@@ -100,6 +108,12 @@ Scan a directory recursively:
 
 ```sh
 dupFileFinder scan ~/Downloads
+```
+
+Scan only photos, skipping hidden folders:
+
+```sh
+dupFileFinder scan ~/Pictures --extensions jpg jpeg png --ignore-hidden
 ```
 
 Find duplicate files (summary):

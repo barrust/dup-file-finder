@@ -109,11 +109,13 @@ print(f"Deleted: {deleted}")
 Scan a directory for files and store them in the database.
 
 ```bash
-dupFileFinder scan /path/to/directory [--no-recursive]
+dupFileFinder scan /path/to/directory [--no-recursive] [--extensions EXT [EXT ...]] [--ignore-hidden]
 ```
 
 Options:
 - `--no-recursive`: Don't scan subdirectories
+- `--extensions EXT [EXT ...]`: Only scan files with these extensions (e.g. `--extensions jpg png`)
+- `--ignore-hidden`: Skip hidden files and directories
 
 ### `find`
 Find and display duplicate files.
@@ -162,6 +164,10 @@ By default, dupFileFinder uses a SQLite database file named `deduper.db` in the 
 ```bash
 dupFileFinder --db /path/to/custom.db scan /directory
 ```
+
+Two more options apply to every command:
+- `--algorithm {md5,sha256}`: Hash algorithm (default `sha256`). A database keeps the algorithm it was created with.
+- `--min-size BYTES`: Ignore files smaller than this (default `1`, which skips empty files).
 
 The database stores:
 - File paths (absolute paths)

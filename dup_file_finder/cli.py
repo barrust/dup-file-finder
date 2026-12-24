@@ -14,6 +14,19 @@ def main():
         default="deduper.db",
         help="Path to database file (default: deduper.db)",
     )
+    parser.add_argument(
+        "--algorithm",
+        choices=["md5", "sha256"],
+        default="sha256",
+        help="Hash algorithm (default: sha256). A database keeps the algorithm it was created with",
+    )
+    parser.add_argument(
+        "--min-size",
+        type=int,
+        default=1,
+        metavar="BYTES",
+        help="Ignore files smaller than this (default: 1, which skips empty files)",
+    )
 
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
 
@@ -24,6 +37,17 @@ def main():
         "--no-recursive",
         action="store_true",
         help="Don't scan subdirectories",
+    )
+    scan_parser.add_argument(
+        "--extensions",
+        nargs="+",
+        metavar="EXT",
+        help="Only scan files with these extensions, e.g. --extensions .jpg png (case-insensitive)",
+    )
+    scan_parser.add_argument(
+        "--ignore-hidden",
+        action="store_true",
+        help="Skip hidden files and directories (names starting with '.')",
     )
 
     # Find command
@@ -78,8 +102,13 @@ def main():
         sys.exit(1)
 
     try:
-        finder = DuplicateFileFinder(db_path=args.db)
-    except ValueError as e:  # database created with different hash settings
+        finder = DuplicateFileFinder(
+            db_path=args.db,
+            algorithm=args.algorithm,
+            min_size=args.min_size,
+            ignore_hidden=getattr(args, "ignore_hidden", False),
+        )
+    except ValueError as e:  # invalid --min-size, or database created with different hash settings
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
@@ -87,7 +116,10 @@ def main():
         print(f"Scanning directory: {args.directory}")
         recursive = not args.no_recursive
         try:
-            count = finder.scan_directory(args.directory, recursive=recursive)
+            extensions = None
+            if args.extensions:
+                extensions = [ext if ext.startswith(".") else f".{ext}" for ext in args.extensions]
+            count = finder.scan_directory(args.directory, recursive=recursive, extensions=extensions)
         except (FileNotFoundError, NotADirectoryError) as e:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(1)
