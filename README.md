@@ -121,11 +121,14 @@ Options:
 Find and display duplicate files.
 
 ```bash
-dupFileFinder find [--show-all]
+dupFileFinder find [--show-all | --json]
 ```
+
+Groups are listed largest wasted space first.
 
 Options:
 - `--show-all`: Display all duplicate files (default: show summary)
+- `--json`: Print all groups as JSON (hash, file size, wasted bytes, files)
 
 ### `delete`
 Delete duplicate files.
