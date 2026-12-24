@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### Version 0.2.0
 
 * `algorithm` and `partial_hash_size` accept `None`, meaning "use the database's setting" (or the defaults for a new database)
 * Re-check files before deleting: groups from `DuplicateFileFinder` re-hash each file, skip files that changed, disappeared or were replaced by a symlink since the scan, and delete nothing from a group whose kept file changed. Dry runs report the same result
