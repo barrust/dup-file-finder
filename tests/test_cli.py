@@ -1,6 +1,7 @@
 """Tests for the dupFileFinder command-line interface."""
 
 import io
+import json
 import shutil
 import sys
 import tempfile
@@ -151,6 +152,51 @@ class TestFind(CliTestCase):
         for path in (self.a, self.b, self.d):
             self.assertIn(f"  - {path}", out)
         self.assertNotIn(str(self.c), out)
+
+    def add_big_group(self):
+        # 2 x 101 bytes wastes 101 bytes, more than the 3 x 9-byte group (18 bytes); its hash sorts after the
+        # small group's, so hash order would list it second
+        self.big = [self.scan_dir / "big1.bin", self.scan_dir / "big2.bin"]
+        for path in self.big:
+            path.write_text("x" * 100 + "5")
+        self.scan()
+
+    def test_largest_wasted_space_first(self):
+        self.add_big_group()
+        code, out, _ = self.run_cli("find", "--show-all")
+        self.assertEqual(code, 0)
+        self.assertLess(out.index(str(self.big[0])), out.index(str(self.a)))
+        self.assertIn("Wasted space: 119.00 B", out)
+
+    def test_summary_wasted_space(self):
+        self.add_big_group()
+        code, out, _ = self.run_cli("find")
+        self.assertEqual(code, 0)
+        self.assertIn("Found 2 groups of duplicate files:", out)
+        self.assertIn("Wasted space: 119.00 B", out)
+
+    def test_json(self):
+        self.add_big_group()
+        code, out, err = self.run_cli("find", "--json")
+        self.assertEqual((code, err), (0, ""))
+        data = json.loads(out)
+        self.assertEqual((data["duplicate_groups"], data["extra_copies"], data["wasted_bytes"]), (2, 3, 119))
+        big, small = data["groups"]
+        self.assertEqual(big["files"], [str(p) for p in self.big])
+        self.assertEqual((big["file_size"], big["wasted_bytes"]), (101, 101))
+        self.assertEqual(small["files"], [str(self.a), str(self.b), str(self.d)])
+        self.assertEqual((small["file_size"], small["wasted_bytes"]), (9, 18))
+        self.assertEqual(len(small["hash"]), 64)
+
+    def test_json_empty(self):
+        code, out, _ = self.run_cli("find", "--json")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out), {"duplicate_groups": 0, "extra_copies": 0, "wasted_bytes": 0, "groups": []})
+
+    def test_json_and_show_all_conflict(self):
+        code, _, err = self.run_cli("find", "--json", "--show-all")
+        self.assertEqual(code, 2)
+        self.assertIn("not allowed with argument", err)
 
 
 class TestDelete(CliTestCase):

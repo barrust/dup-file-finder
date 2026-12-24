@@ -1,9 +1,11 @@
 """Command-line interface for Duplicate File Finder."""
 
 import argparse
+import json
 import sys
 
 from dup_file_finder.core import DuplicateFileFinder
+from dup_file_finder.utils import format_size
 
 
 def main():
@@ -53,10 +55,16 @@ def main():
 
     # Find command
     find_parser = subparsers.add_parser("find", help="Find duplicate files")
-    find_parser.add_argument(
+    find_output = find_parser.add_mutually_exclusive_group()
+    find_output.add_argument(
         "--show-all",
         action="store_true",
-        help="Show all duplicates (default: show summary)",
+        help="Show all duplicates, largest wasted space first (default: show summary)",
+    )
+    find_output.add_argument(
+        "--json",
+        action="store_true",
+        help="Print all duplicate groups as JSON, largest wasted space first",
     )
 
     # Delete command
@@ -128,19 +136,38 @@ def main():
         print(f"Scanned {count} files")
 
     elif args.command == "find":
-        duplicates = finder.find_duplicates()
-        if not duplicates:
+        # largest wasted space first; ties in path order so the output is stable
+        groups = sorted(finder.find_duplicates().values(), key=lambda g: (-g.wasted_space(), g.file_paths[0]))
+        extra_copies = sum(len(group) - 1 for group in groups)
+        wasted = sum(group.wasted_space() for group in groups)
+        if args.json:
+            report = {
+                "duplicate_groups": len(groups),
+                "extra_copies": extra_copies,
+                "wasted_bytes": wasted,
+                "groups": [
+                    {
+                        "hash": group.hash_,
+                        "file_size": group.file_size,
+                        "wasted_bytes": group.wasted_space(),
+                        "files": list(group.file_paths),
+                    }
+                    for group in groups
+                ],
+            }
+            print(json.dumps(report, indent=2))
+        elif not groups:
             print("No duplicate files found")
         else:
-            print(f"Found {len(duplicates)} groups of duplicate files:")
+            print(f"Found {len(groups)} groups of duplicate files:")
+            print(f"Wasted space: {format_size(wasted)}")
             if args.show_all:
-                for i, (hash_val, files) in enumerate(duplicates.items(), 1):
-                    print(f"\nGroup {i} (hash: {hash_val[:16]}...):")
-                    for file in files:
+                for i, group in enumerate(groups, 1):
+                    print(f"\nGroup {i} (hash: {group.hash_[:16]}...):")
+                    for file in group:
                         print(f"  - {file}")
             else:
-                total_dupes = sum(len(files) - 1 for files in duplicates.values())
-                print(f"Total duplicate files: {total_dupes}")
+                print(f"Total duplicate files: {extra_copies}")
                 print("Use --show-all to see all duplicate files")
 
     elif args.command == "delete":

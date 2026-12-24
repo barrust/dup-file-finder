@@ -12,6 +12,7 @@
 * Before deleting, each file is compared byte for byte with the kept copy, so files that only share a hash (MD5 collisions can be crafted) are never deleted
 * CLI: new `scan --extensions` and `scan --ignore-hidden` options, and global `--algorithm` and `--min-size` options
 * CLI: commands use the database's hash algorithm, so `--algorithm` is only needed when creating a database
+* CLI: `find --json` prints all duplicate groups as JSON; `find` reports the total wasted space and lists groups largest wasted space first
 
 ### Version 0.1.0
 

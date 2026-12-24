@@ -42,15 +42,28 @@ dupFileFinder scan <directory> [--no-recursive] [--extensions EXT [EXT ...]] [--
 
 ### find
 
-Find duplicate files in the database.
+Find duplicate files in the database. The summary includes the total wasted space; groups are listed
+largest wasted space first.
 
 **Usage:**
 
 ```sh
-dupFileFinder find [--show-all]
+dupFileFinder find [--show-all | --json]
 ```
 
 - `--show-all`: Show all duplicate files (default shows summary only).
+- `--json`: Print every group as JSON, for scripts:
+
+  ```json
+  {
+    "duplicate_groups": 1,
+    "extra_copies": 1,
+    "wasted_bytes": 2048,
+    "groups": [
+      {"hash": "…", "file_size": 2048, "wasted_bytes": 2048, "files": ["/photos/a.jpg", "/backup/a.jpg"]}
+    ]
+  }
+  ```
 
 ---
 
