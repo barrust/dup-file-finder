@@ -737,7 +737,7 @@ class TestCliErrors(unittest.TestCase):
 
     def test_database_settings_mismatch(self):
         DuplicateFileFinder(db_path=self.db_path, algorithm="md5")
-        code, err = self.run_cli("stats")
+        code, err = self.run_cli("--algorithm", "sha256", "stats")
         self.assertEqual(code, 1)
         self.assertIn("algorithm=md5", err)
 

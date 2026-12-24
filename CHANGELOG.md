@@ -11,6 +11,7 @@
 * Scanning a directory that contains the finder's own database (e.g. the default `deduper.db` in the current directory) no longer stores the database or its SQLite side files as scanned files
 * Before deleting, each file is compared byte for byte with the kept copy, so files that only share a hash (MD5 collisions can be crafted) are never deleted
 * CLI: new `scan --extensions` and `scan --ignore-hidden` options, and global `--algorithm` and `--min-size` options
+* CLI: commands use the database's hash algorithm, so `--algorithm` is only needed when creating a database
 
 ### Version 0.1.0
 

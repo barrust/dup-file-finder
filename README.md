@@ -166,7 +166,7 @@ dupFileFinder --db /path/to/custom.db scan /directory
 ```
 
 Two more options apply to every command:
-- `--algorithm {md5,sha256}`: Hash algorithm (default `sha256`). A database keeps the algorithm it was created with.
+- `--algorithm {md5,sha256}`: Hash algorithm for a new database (default `sha256`). Later commands use the database's algorithm automatically.
 - `--min-size BYTES`: Ignore files smaller than this (default `1`, which skips empty files).
 
 The database stores:
