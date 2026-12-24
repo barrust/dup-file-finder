@@ -13,8 +13,8 @@ from dup_file_finder.utils import calculate_hash, calculate_partial_hash, format
 
 _SUPPORTED_ALGORITHMS = ("md5", "sha256")
 
-# Settings used by databases created before they were stored (the configured values were ignored)
-_LEGACY_SETTINGS = {"algorithm": "sha256", "partial_hash_size": "8192"}
+# Default hash settings; also what databases created before settings were stored were hashed with
+_DEFAULT_SETTINGS = {"algorithm": "sha256", "partial_hash_size": "8192"}
 
 
 def _file_exists(path: str) -> bool:
@@ -43,8 +43,8 @@ class DuplicateFileFinder:
     def __init__(
         self,
         batch_size: int = 1000,
-        algorithm: str = "sha256",
-        partial_hash_size: int = 8192,
+        algorithm: str | None = "sha256",
+        partial_hash_size: int | None = 8192,
         ignore_hidden: bool = False,
         db_path: Path | str = "deduper.db",
         min_size: int = 1,
@@ -53,8 +53,10 @@ class DuplicateFileFinder:
 
         Args:
             batch_size: Number of files to process before committing to the database
-            algorithm: Hashing algorithm to use (md5, sha256)
-            partial_hash_size: Number of bytes to read for partial hashing, default 8KB
+            algorithm: Hashing algorithm to use (md5, sha256). None uses the algorithm the database was created
+                with, or sha256 for a new database
+            partial_hash_size: Number of bytes to read for partial hashing, default 8KB. None uses the size the
+                database was created with, or 8 KB for a new database
             ignore_hidden: Whether to skip hidden files and directories (names starting with '.')
             db_path: Path to the SQLite database file
             min_size: Files smaller than this many bytes are not scanned or reported as duplicates. The default
@@ -64,7 +66,7 @@ class DuplicateFileFinder:
             ValueError: If the algorithm is not supported, min_size is negative, or the database was created
                 with a different algorithm or partial_hash_size
         """
-        if algorithm not in _SUPPORTED_ALGORITHMS:
+        if algorithm is not None and algorithm not in _SUPPORTED_ALGORITHMS:
             raise ValueError(f"Unsupported algorithm {algorithm!r}; use one of {', '.join(_SUPPORTED_ALGORITHMS)}")
         if min_size < 0:
             raise ValueError(f"min_size must be 0 or more, not {min_size}")
@@ -72,17 +74,15 @@ class DuplicateFileFinder:
             db_path = Path(db_path).absolute()
         self.db_path = db_path
         self.batch_size = batch_size
-        self.algorithm = algorithm
-        self.partial_hash_size = partial_hash_size
         self.ignore_hidden = ignore_hidden
         self.min_size = min_size
-        self._init_database()
+        self._init_database(algorithm, partial_hash_size)  # sets self.algorithm and self.partial_hash_size
 
     def _connect(self) -> closing[sqlite3.Connection]:
         """Open the database; use as a context manager so the connection is always closed."""
         return closing(sqlite3.connect(self.db_path))
 
-    def _init_database(self):
+    def _init_database(self, algorithm: str | None, partial_hash_size: int | None):
         """Initialize the SQLite database schema."""
         with self._connect() as conn:
             cursor = conn.cursor()
@@ -123,28 +123,37 @@ class DuplicateFileFinder:
                     value TEXT NOT NULL
                 )
             """)
-            self._check_settings(cursor)
+            self._check_settings(cursor, algorithm, partial_hash_size)
 
             conn.commit()
 
-    def _check_settings(self, cursor):
-        """Store the hash settings in a new database, or check they match the ones it was created with."""
+    def _check_settings(self, cursor, algorithm: str | None, partial_hash_size: int | None):
+        """Store the hash settings in a new database, or check they match the ones it was created with.
+
+        A setting passed as None takes the database's value (or the default for a new database). Sets
+        self.algorithm and self.partial_hash_size to the settings in effect.
+        """
+        requested = {
+            "algorithm": algorithm,
+            "partial_hash_size": None if partial_hash_size is None else str(partial_hash_size),
+        }
         stored = dict(cursor.execute("SELECT key, value FROM settings").fetchall())
         if not stored:
             has_files = cursor.execute("SELECT EXISTS (SELECT 1 FROM files)").fetchone()[0]
             if has_files:
-                stored = dict(_LEGACY_SETTINGS)
+                stored = dict(_DEFAULT_SETTINGS)  # older databases were always hashed with the defaults
             else:
-                stored = {"algorithm": self.algorithm, "partial_hash_size": str(self.partial_hash_size)}
+                stored = {key: value or _DEFAULT_SETTINGS[key] for key, value in requested.items()}
             cursor.executemany("INSERT INTO settings (key, value) VALUES (?, ?)", stored.items())
 
-        current = {"algorithm": self.algorithm, "partial_hash_size": str(self.partial_hash_size)}
-        for key, value in current.items():
-            if stored.get(key) != value:
+        for key, value in requested.items():
+            if value is not None and stored.get(key) != value:
                 raise ValueError(
                     f"Database {self.db_path} was created with {key}={stored.get(key)}, not {value}; "
                     "use the same setting or a new database"
                 )
+        self.algorithm = stored["algorithm"]
+        self.partial_hash_size = int(stored["partial_hash_size"])
 
     def scan_directory(self, directory: Path | str, recursive: bool = True, extensions: list[str] | None = None) -> int:
         """Scan a directory for files and store their information in the database.

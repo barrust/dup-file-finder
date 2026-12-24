@@ -2,6 +2,7 @@
 
 ### Unreleased
 
+* `algorithm` and `partial_hash_size` accept `None`, meaning "use the database's setting" (or the defaults for a new database)
 * Re-check files before deleting: groups from `DuplicateFileFinder` re-hash each file, skip files that changed, disappeared or were replaced by a symlink since the scan, and delete nothing from a group whose kept file changed. Dry runs report the same result
 * `DuplicateGroup` has a new optional `algorithm` field; groups built by hand without it are not re-checked
 * Skip files smaller than the new `min_size` setting (default 1 byte). Empty files all hash the same and used to be reported as one large duplicate group; `min_size=0` restores the old behavior

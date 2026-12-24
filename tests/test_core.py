@@ -610,6 +610,25 @@ class TestHashSettings(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "sha1"):
             DuplicateFileFinder(db_path=self.db_path, algorithm="sha1")
 
+    def test_none_uses_database_settings(self):
+        DuplicateFileFinder(db_path=self.db_path, algorithm="md5", partial_hash_size=4)
+        finder = DuplicateFileFinder(db_path=self.db_path, algorithm=None, partial_hash_size=None)
+        self.assertEqual((finder.algorithm, finder.partial_hash_size), ("md5", 4))
+
+    def test_none_on_new_database_uses_defaults(self):
+        finder = DuplicateFileFinder(db_path=self.db_path, algorithm=None, partial_hash_size=None)
+        self.assertEqual((finder.algorithm, finder.partial_hash_size), ("sha256", 8192))
+        # and they are stored, so a later explicit md5 is a mismatch
+        with self.assertRaisesRegex(ValueError, "algorithm"):
+            DuplicateFileFinder(db_path=self.db_path, algorithm="md5")
+
+    def test_none_mixed_with_explicit(self):
+        DuplicateFileFinder(db_path=self.db_path, algorithm="md5", partial_hash_size=4)
+        finder = DuplicateFileFinder(db_path=self.db_path, algorithm="md5", partial_hash_size=None)
+        self.assertEqual(finder.partial_hash_size, 4)
+        with self.assertRaisesRegex(ValueError, "algorithm"):
+            DuplicateFileFinder(db_path=self.db_path, algorithm="sha256", partial_hash_size=None)
+
 
 class TestFullHashErrors(unittest.TestCase):
     """Errors while computing full hashes are recorded, not hidden."""
