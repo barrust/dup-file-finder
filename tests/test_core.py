@@ -7,6 +7,7 @@ import shutil
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 from unittest import mock
@@ -540,6 +541,59 @@ class TestConnectionsClosed(unittest.TestCase):
         next(files)
         files.close()
         self.assert_all_closed()
+
+
+class TestHashSettings(unittest.TestCase):
+    """The configured algorithm and partial hash size are used and stay consistent per database."""
+
+    def setUp(self):
+        self.test_dir = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.test_dir, ignore_errors=True)
+        self.scan_dir = self.test_dir / "scan"
+        self.scan_dir.mkdir()
+        self.db_path = self.test_dir / "test.db"
+
+    def test_algorithm_is_used(self):
+        for name in ("a.txt", "b.txt"):
+            (self.scan_dir / name).write_text("same")
+        finder = DuplicateFileFinder(db_path=self.db_path, algorithm="md5")
+        finder.scan_directory(self.scan_dir)
+        hashes = list(finder.find_duplicates())
+        self.assertEqual(hashes, [utils.calculate_hash(self.scan_dir / "a.txt", algorithm="md5")])
+        self.assertEqual(len(hashes[0]), 32)
+
+    def test_partial_hash_size_is_used(self):
+        # Same size and same first 4 bytes, different afterwards: only a 4-byte partial hash collides
+        (self.scan_dir / "a.txt").write_text("samea")
+        (self.scan_dir / "b.txt").write_text("sameb")
+        finder = DuplicateFileFinder(db_path=self.db_path, partial_hash_size=4)
+        finder.scan_directory(self.scan_dir)
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            full_hashes = conn.execute("SELECT COUNT(*) FROM files WHERE hash IS NOT NULL").fetchone()[0]
+        self.assertEqual(full_hashes, 2)
+        self.assertEqual(finder.find_duplicates(), {})
+
+    def test_reopen_with_different_settings(self):
+        DuplicateFileFinder(db_path=self.db_path)
+        with self.assertRaisesRegex(ValueError, "algorithm"):
+            DuplicateFileFinder(db_path=self.db_path, algorithm="md5")
+        with self.assertRaisesRegex(ValueError, "partial_hash_size"):
+            DuplicateFileFinder(db_path=self.db_path, partial_hash_size=4)
+        DuplicateFileFinder(db_path=self.db_path)  # same settings are fine
+
+    def test_database_without_settings_assumes_old_defaults(self):
+        # Databases from older versions have files but no settings; they were always hashed with sha256 / 8 KB
+        (self.scan_dir / "a.txt").write_text("a")
+        DuplicateFileFinder(db_path=self.db_path).scan_directory(self.scan_dir)
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            conn.execute("DROP TABLE settings")
+            conn.commit()
+        with self.assertRaisesRegex(ValueError, "algorithm"):
+            DuplicateFileFinder(db_path=self.db_path, algorithm="md5")
+
+    def test_unknown_algorithm(self):
+        with self.assertRaisesRegex(ValueError, "sha1"):
+            DuplicateFileFinder(db_path=self.db_path, algorithm="sha1")
 
 
 if __name__ == "__main__":
