@@ -1,6 +1,4 @@
-"""
-Deduper - A Python library to find and manage duplicate files.
-"""
+"""Deduper - A Python library to find and manage duplicate files."""
 
 __version__ = "0.0.3"
 

@@ -30,9 +30,9 @@ files_scanned = finder.scan_directory("/path/to/your/directory")
 print(f"Scanned {files_scanned} files.")
 
 for hash, duplicates in finder.find_duplicates().items():
-  print(f"Duplicate group: {hash}")
-  for filepath in duplicates.file_paths:
-    print(f"  {filepath}")
+    print(f"Duplicate group: {hash}")
+    for filepath in duplicates.file_paths:
+        print(f"  {filepath}")
 ```
 
 #### Example: Scanning Multiple Directories
@@ -44,13 +44,13 @@ directories = ["/path/to/your/directory", "~/other/path/to/scan"]
 
 finder = DuplicateFileFinder()
 for d in directories:
-  files_scanned = finder.scan_directory(d)
-  print(f"Scanned {files_scanned} files.")
+    files_scanned = finder.scan_directory(d)
+    print(f"Scanned {files_scanned} files.")
 
 for hash, duplicates in finder.find_duplicates().items():
-  print(f"Duplicate group: {hash}")
-  for filepath in duplicates.file_paths:
-    print(f"  {filepath}")
+    print(f"Duplicate group: {hash}")
+    for filepath in duplicates.file_paths:
+        print(f"  {filepath}")
 ```
 
 ### Filtering by File Extension
@@ -81,11 +81,11 @@ directories = ["/path/to/your/directory", "~/other/path/to/scan"]
 
 finder = DuplicateFileFinder()
 for d in directories:
-  files_scanned = finder.scan_directory(d)
-  print(f"Scanned {files_scanned} files.")
+    files_scanned = finder.scan_directory(d)
+    print(f"Scanned {files_scanned} files.")
 
 for _, duplicates in finder.find_duplicates().items():
-  duplicates.delete_duplicates(0, dry_run=False)  # deletes all but the first one listed
+    duplicates.delete_duplicates(0, dry_run=False)  # deletes all but the first one listed
 ```
 
 ## Next Steps

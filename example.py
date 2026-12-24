@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""
-Example usage of the deduper library.
+"""Example usage of the deduper library.
 
 This script demonstrates how to use deduper programmatically.
 """
@@ -14,7 +13,6 @@ from dup_file_finder import DuplicateFileFinder
 
 def main():
     """Demonstrate deduper usage."""
-
     # Create a temporary directory for the demo
     demo_dir = tempfile.mkdtemp(prefix="dup-file-finder-demo-")
     db_path = os.path.join(demo_dir, "dup-file-finder.db")

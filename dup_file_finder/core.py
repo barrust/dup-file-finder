@@ -1,6 +1,4 @@
-"""
-Core functionality for finding duplicate files.
-"""
+"""Core functionality for finding duplicate files."""
 
 import os
 import sqlite3
@@ -12,9 +10,7 @@ from dup_file_finder.utils import calculate_hash, calculate_partial_hash, format
 
 
 class DuplicateFileFinder:
-    """
-    A class to find and manage duplicate files.
-    """
+    """A class to find and manage duplicate files."""
 
     __slots__ = ("db_path", "batch_size", "algorithm", "partial_hash_size", "ignore_hidden")
 
@@ -32,8 +28,7 @@ class DuplicateFileFinder:
         ignore_hidden: bool = False,
         db_path: Path | str = "deduper.db",
     ):
-        """
-        Initialize the DuplicateFileFinder.
+        """Initialize the DuplicateFileFinder.
 
         Args:
             batch_size: Number of files to process before committing to the database
@@ -90,13 +85,13 @@ class DuplicateFileFinder:
         conn.close()
 
     def scan_directory(self, directory: Path | str, recursive: bool = True, extensions: list[str] | None = None) -> int:
-        """
-        Scan a directory for files and store their information in the database.
+        """Scan a directory for files and store their information in the database.
 
         Args:
             directory: Directory path to scan
             recursive: Whether to scan subdirectories recursively
             extensions: List of file extensions to include (e.g., ['.txt', '.jpg']). If None, include all files.
+
         Returns:
             Number of files scanned
         """
@@ -158,8 +153,7 @@ class DuplicateFileFinder:
             self._log_unreadable_file(cursor, file_path, type(e).__name__)
 
     def get_scanned_files(self) -> Iterator[str]:
-        """
-        Yield all files stored in the database in batches.
+        """Yield all files stored in the database in batches.
 
         Yields:
             File paths (str)
@@ -176,8 +170,7 @@ class DuplicateFileFinder:
         conn.close()
 
     def find_duplicates(self) -> dict[str, "DuplicateGroup"]:
-        """
-        Find all duplicate files in the database.
+        """Find all duplicate files in the database.
 
         Returns:
             Dictionary mapping hash to DuplicateGroup
@@ -219,8 +212,7 @@ class DuplicateFileFinder:
         return duplicates
 
     def _update_partial_hashes(self, cursor):
-        """
-        Find all (partial_hash, size) groups with more than one file, and for each,
+        """Find all (partial_hash, size) groups with more than one file, and for each,
         compute and store full hashes for files missing them.
         """
         cursor.execute(
@@ -249,8 +241,7 @@ class DuplicateFileFinder:
                     continue
 
     def get_duplicate_groups(self) -> list["DuplicateGroup"]:
-        """
-        Get duplicate files as a list of DuplicateGroup.
+        """Get duplicate files as a list of DuplicateGroup.
 
         Returns:
             List of DuplicateGroup instances
@@ -259,8 +250,7 @@ class DuplicateFileFinder:
         return list(duplicates.values())
 
     def delete_duplicates(self, keep_first: bool = True, dry_run: bool = True) -> list[str]:
-        """
-        Delete duplicate files, keeping one copy.
+        """Delete duplicate files, keeping one copy.
 
         Args:
             keep_first: If True, keep the first file (alphabetically), else keep the last
@@ -299,8 +289,7 @@ class DuplicateFileFinder:
         conn.close()
 
     def get_statistics(self) -> dict[str, int | str]:
-        """
-        Get statistics about scanned files and duplicates.
+        """Get statistics about scanned files and duplicates.
 
         Returns:
             Dictionary with statistics
@@ -350,8 +339,7 @@ class DuplicateFileFinder:
         }
 
     def get_statistics_by_extension(self) -> dict[str, dict[str, int]]:
-        """
-        Get statistics grouped by file extension.
+        """Get statistics grouped by file extension.
 
         Returns:
             Dictionary mapping extension to statistics (count, total_size)
@@ -385,9 +373,7 @@ class DuplicateFileFinder:
 
 @dataclass(frozen=True, kw_only=True, slots=True)
 class DuplicateGroup:
-    """
-    Represents a group of duplicate files.
-    """
+    """Represents a group of duplicate files."""
 
     hash_: str
     file_paths: tuple[str, ...]
@@ -428,8 +414,7 @@ class DuplicateGroup:
         return format_size(self.file_size)
 
     def delete_duplicates_alt(self, keep_idx: int | None, dry_run: bool = True) -> list[str]:
-        """
-        Delete duplicate files in the group, keeping one specified by index.
+        """Delete duplicate files in the group, keeping one specified by index.
 
         Note: The index is based on the order of file_paths as stored in the class.
 
@@ -443,8 +428,7 @@ class DuplicateGroup:
         return self.delete_duplicates(keep_path, dry_run)
 
     def delete_duplicates(self, keep_path: str | None, dry_run: bool = True) -> list[str]:
-        """
-        Delete duplicate files in the group, keeping the specified file path.
+        """Delete duplicate files in the group, keeping the specified file path.
 
         Args:
             keep_path: File path to keep (or None to delete all)

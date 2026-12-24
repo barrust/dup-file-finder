@@ -1,6 +1,4 @@
-"""
-Command-line interface for deduper.
-"""
+"""Command-line interface for deduper."""
 
 import argparse
 import sys
