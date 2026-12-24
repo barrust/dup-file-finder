@@ -17,8 +17,9 @@ def main():
     parser.add_argument(
         "--algorithm",
         choices=["md5", "sha256"],
-        default="sha256",
-        help="Hash algorithm (default: sha256). A database keeps the algorithm it was created with",
+        default=None,
+        help="Hash algorithm for a new database (default: sha256). Existing databases use the algorithm they were "
+        "created with; asking for a different one is an error",
     )
     parser.add_argument(
         "--min-size",
@@ -104,7 +105,8 @@ def main():
     try:
         finder = DuplicateFileFinder(
             db_path=args.db,
-            algorithm=args.algorithm,
+            algorithm=args.algorithm,  # None: use the database's algorithm
+            partial_hash_size=None,  # always use the database's partial hash size
             min_size=args.min_size,
             ignore_hidden=getattr(args, "ignore_hidden", False),
         )

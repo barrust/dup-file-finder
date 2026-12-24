@@ -13,8 +13,8 @@ dupFileFinder [--db PATH] [--algorithm {md5,sha256}] [--min-size BYTES] <command
 - `--db PATH`
   Path to the database file (default: `deduper.db`).
 - `--algorithm {md5,sha256}`
-  Hash algorithm (default: `sha256`). A database keeps the algorithm it was created with; pass the same
-  `--algorithm` for every command that uses it.
+  Hash algorithm for a new database (default: `sha256`). An existing database keeps the algorithm it was
+  created with, so later commands don't need this option; asking for a different algorithm is an error.
 - `--min-size BYTES`
   Ignore files smaller than this (default: `1`, which skips empty files; `0` includes them).
 

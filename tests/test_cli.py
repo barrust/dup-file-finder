@@ -115,11 +115,12 @@ class TestScanOptions(CliTestCase):
     def test_algorithm(self):
         code, _, _ = self.run_cli("scan", str(self.scan_dir), options=["--algorithm", "md5"])
         self.assertEqual(code, 0)
-        code, out, _ = self.run_cli("find", options=["--algorithm", "md5"])
+        # later commands use the algorithm the database was created with
+        code, out, _ = self.run_cli("find")
         self.assertEqual(code, 0)
         self.assertIn("Found 1 groups of duplicate files:", out)
-        # the database remembers md5; using the default sha256 with it is an error
-        code, _, err = self.run_cli("find")
+        # asking for a different algorithm than the database has is an error
+        code, _, err = self.run_cli("find", options=["--algorithm", "sha256"])
         self.assertEqual(code, 1)
         self.assertIn("algorithm=md5", err)
 
