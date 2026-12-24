@@ -596,5 +596,43 @@ class TestHashSettings(unittest.TestCase):
             DuplicateFileFinder(db_path=self.db_path, algorithm="sha1")
 
 
+class TestFullHashErrors(unittest.TestCase):
+    """Errors while computing full hashes are recorded, not hidden."""
+
+    def setUp(self):
+        self.test_dir = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.test_dir, ignore_errors=True)
+        self.scan_dir = self.test_dir / "scan"
+        self.scan_dir.mkdir()
+        for name in ("a.txt", "b.txt"):
+            (self.scan_dir / name).write_text("same")
+        self.db_path = self.test_dir / "test.db"
+        self.finder = DuplicateFileFinder(db_path=self.db_path)
+        self.unreadable = self.scan_dir / "b.txt"
+        real_hash = utils.calculate_hash
+
+        def fail_for_b(file_path, *args, **kwargs):
+            if Path(file_path) == self.unreadable:
+                raise self.error
+            return real_hash(file_path, *args, **kwargs)
+
+        patcher = mock.patch("dup_file_finder.core.calculate_hash", side_effect=fail_for_b)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_os_error_is_logged(self):
+        self.error = PermissionError("denied")
+        self.finder.scan_directory(self.scan_dir)
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            rows = conn.execute("SELECT path, error_type FROM unreadable_files").fetchall()
+        self.assertEqual(rows, [(str(self.unreadable), "PermissionError")])
+        self.assertEqual(self.finder.find_duplicates(), {})
+
+    def test_other_errors_propagate(self):
+        self.error = RuntimeError("bug")
+        with self.assertRaises(RuntimeError):
+            self.finder.scan_directory(self.scan_dir)
+
+
 if __name__ == "__main__":
     unittest.main()
