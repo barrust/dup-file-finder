@@ -16,6 +16,7 @@
 * `scan_directory` matches `extensions` case-insensitively (`[".TXT"]` now matches `a.txt`)
 * `scan_directory` no longer commits to the database once per skipped file
 * Rescanning a directory removes files under it that no longer exist, so deleted files stop showing up as duplicates
+* `DuplicateGroup.delete_duplicates` raises `ValueError` when `keep_path` is not in the group, instead of deleting every copy
 
 ### Version 0.0.3 (2026-01-06)
 

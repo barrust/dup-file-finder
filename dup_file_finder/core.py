@@ -492,9 +492,15 @@ class DuplicateGroup:
         Args:
             keep_path: File path to keep (or None to delete all)
             dry_run: If True, only return files that would be deleted without deleting
+
         Returns:
             List of file paths that were (or would be) deleted
+
+        Raises:
+            ValueError: If keep_path is not None and not in the group
         """
+        if keep_path is not None and keep_path not in self.file_paths:
+            raise ValueError(f"{keep_path!r} is not in this group; pass one of its file_paths, or None to delete all")
         deleted_files = []
         for file_path in self.file_paths:
             if keep_path is None or file_path != keep_path:
