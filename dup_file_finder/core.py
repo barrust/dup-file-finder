@@ -339,11 +339,11 @@ class DuplicateFileFinder:
             "total_size": format_size(total_size),
         }
 
-    def get_statistics_by_extension(self) -> dict[str, dict[str, int]]:
+    def get_statistics_by_extension(self) -> dict[str, dict[str, int | str]]:
         """Get statistics grouped by file extension.
 
         Returns:
-            Dictionary mapping extension to statistics (count, total_size)
+            Dictionary mapping extension to statistics (count, total_size_bytes, and human-readable total_size)
         """
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
@@ -358,7 +358,7 @@ class DuplicateFileFinder:
             ORDER BY count DESC
         """)
 
-        result = {}
+        result: dict[str, dict[str, int | str]] = {}
         for ext, count, total_size in cursor.fetchall():
             # Use empty string as key for files without extension
             key = ext if ext else ""
