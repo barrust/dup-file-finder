@@ -30,13 +30,14 @@ def _file_exists(path: str) -> bool:
 class DuplicateFileFinder:
     """A class to find and manage duplicate files."""
 
-    __slots__ = ("db_path", "batch_size", "algorithm", "partial_hash_size", "ignore_hidden")
+    __slots__ = ("db_path", "batch_size", "algorithm", "partial_hash_size", "ignore_hidden", "min_size")
 
     db_path: Path
     batch_size: int
     algorithm: str
     partial_hash_size: int
     ignore_hidden: bool
+    min_size: int
 
     def __init__(
         self,
@@ -45,6 +46,7 @@ class DuplicateFileFinder:
         partial_hash_size: int = 8192,
         ignore_hidden: bool = False,
         db_path: Path | str = "deduper.db",
+        min_size: int = 1,
     ):
         """Initialize the DuplicateFileFinder.
 
@@ -54,13 +56,17 @@ class DuplicateFileFinder:
             partial_hash_size: Number of bytes to read for partial hashing, default 8KB
             ignore_hidden: Whether to skip hidden files and directories (names starting with '.')
             db_path: Path to the SQLite database file
+            min_size: Files smaller than this many bytes are not scanned or reported as duplicates. The default
+                of 1 skips empty files, which all hash the same; use 0 to include them
 
         Raises:
-            ValueError: If the algorithm is not supported, or the database was created with a different
-                algorithm or partial_hash_size
+            ValueError: If the algorithm is not supported, min_size is negative, or the database was created
+                with a different algorithm or partial_hash_size
         """
         if algorithm not in _SUPPORTED_ALGORITHMS:
             raise ValueError(f"Unsupported algorithm {algorithm!r}; use one of {', '.join(_SUPPORTED_ALGORITHMS)}")
+        if min_size < 0:
+            raise ValueError(f"min_size must be 0 or more, not {min_size}")
         if isinstance(db_path, str):
             db_path = Path(db_path).absolute()
         self.db_path = db_path
@@ -68,6 +74,7 @@ class DuplicateFileFinder:
         self.algorithm = algorithm
         self.partial_hash_size = partial_hash_size
         self.ignore_hidden = ignore_hidden
+        self.min_size = min_size
         self._init_database()
 
     def _connect(self) -> closing[sqlite3.Connection]:
@@ -173,8 +180,7 @@ class DuplicateFileFinder:
                     file_path = Path(root) / file
                     if self.ignore_hidden and file_path.name.startswith("."):
                         continue
-                    if wanted is None or file_path.suffix.lower() in wanted:
-                        self._store_file(cursor, file_path)
+                    if (wanted is None or file_path.suffix.lower() in wanted) and self._store_file(cursor, file_path):
                         files_scanned += 1
                         if files_scanned % self.batch_size == 0:
                             conn.commit()
@@ -204,10 +210,16 @@ class DuplicateFileFinder:
             (abs_path, error_type),
         )
 
-    def _store_file(self, cursor, file_path: Path):
-        """Store file information in the database."""
+    def _store_file(self, cursor, file_path: Path) -> bool:
+        """Store file information in the database.
+
+        Returns:
+            False if the file is smaller than min_size and was skipped, True otherwise
+        """
         try:
             file_size = file_path.stat().st_size
+            if file_size < self.min_size:
+                return False
             abs_path = str(file_path.resolve())
             filename = file_path.stem
             extension = file_path.suffix.lower()
@@ -221,6 +233,7 @@ class DuplicateFileFinder:
             )
         except OSError as e:  # includes PermissionError
             self._log_unreadable_file(cursor, file_path, type(e).__name__)
+        return True
 
     def get_scanned_files(self) -> Iterator[str]:
         """Yield all files stored in the database in batches.
@@ -252,18 +265,21 @@ class DuplicateFileFinder:
             conn.commit()
 
             # Now find duplicates by full hash
-            cursor.execute("""
+            cursor.execute(
+                """
                 SELECT hash, path, size
                 FROM files
                 WHERE hash IN (
                     SELECT hash
                     FROM files
-                    WHERE hash IS NOT NULL
+                    WHERE hash IS NOT NULL AND size >= ?
                     GROUP BY hash
                     HAVING COUNT(*) > 1
                 )
                 ORDER BY hash, path
-            """)
+                """,
+                (self.min_size,),
+            )
 
             groups: dict[str, list[tuple[str, int]]] = {}
             for hash_val, path, size in cursor.fetchall():
@@ -289,9 +305,11 @@ class DuplicateFileFinder:
             """
             SELECT partial_hash, size
             FROM files
+            WHERE size >= ?
             GROUP BY partial_hash, size
             HAVING COUNT(*) > 1
-            """
+            """,
+            (self.min_size,),
         )
         candidates = cursor.fetchall()
         for partial_hash, size in candidates:
@@ -368,28 +386,36 @@ class DuplicateFileFinder:
             cursor.execute("SELECT COUNT(*) FROM files")
             total_files = cursor.fetchone()[0]
 
-            cursor.execute("""
+            cursor.execute(
+                """
                 SELECT COUNT(DISTINCT hash)
                 FROM files
                 WHERE hash IN (
                     SELECT hash
                     FROM files
+                    WHERE size >= ?
                     GROUP BY hash
                     HAVING COUNT(*) > 1
                 )
-            """)
+                """,
+                (self.min_size,),
+            )
             duplicate_groups = cursor.fetchone()[0]
 
-            cursor.execute("""
+            cursor.execute(
+                """
                 SELECT COUNT(*)
                 FROM files
                 WHERE hash IN (
                     SELECT hash
                     FROM files
+                    WHERE size >= ?
                     GROUP BY hash
                     HAVING COUNT(*) > 1
                 )
-            """)
+                """,
+                (self.min_size,),
+            )
             duplicate_files = cursor.fetchone()[0]
 
             cursor.execute("SELECT SUM(size) FROM files")

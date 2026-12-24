@@ -857,5 +857,53 @@ class TestVerifyBeforeDelete(unittest.TestCase):
         self.assertEqual(self.finder.delete_duplicates(keep_first=True, dry_run=True), [])
 
 
+class TestMinSize(unittest.TestCase):
+    """Files smaller than min_size (default 1 byte) are never reported as duplicates."""
+
+    def setUp(self):
+        self.test_dir = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.test_dir, ignore_errors=True)
+        self.scan_dir = self.test_dir / "scan"
+        self.scan_dir.mkdir()
+        for name in ("empty1", "empty2"):
+            (self.scan_dir / name).write_bytes(b"")
+        self.db_path = self.test_dir / "test.db"
+
+    def test_empty_files_skipped_by_default(self):
+        finder = DuplicateFileFinder(db_path=self.db_path)
+        self.assertEqual(finder.scan_directory(self.scan_dir), 0)
+        self.assertEqual(list(finder.get_scanned_files()), [])
+        self.assertEqual(finder.find_duplicates(), {})
+        self.assertEqual(finder.delete_duplicates(dry_run=True), [])
+
+    def test_min_size_zero_keeps_old_behavior(self):
+        finder = DuplicateFileFinder(db_path=self.db_path, min_size=0)
+        self.assertEqual(finder.scan_directory(self.scan_dir), 2)
+        self.assertEqual(len(finder.find_duplicates()), 1)
+
+    def test_larger_min_size(self):
+        (self.scan_dir / "small1").write_text("abc")
+        (self.scan_dir / "small2").write_text("abc")
+        (self.scan_dir / "big1").write_text("abcdef")
+        (self.scan_dir / "big2").write_text("abcdef")
+        finder = DuplicateFileFinder(db_path=self.db_path, min_size=5)
+        self.assertEqual(finder.scan_directory(self.scan_dir), 2)
+        (group,) = finder.find_duplicates().values()
+        self.assertEqual(set(group), {str(self.scan_dir / "big1"), str(self.scan_dir / "big2")})
+
+    def test_existing_database_with_empty_files(self):
+        # Databases from earlier versions can already contain empty files
+        DuplicateFileFinder(db_path=self.db_path, min_size=0).scan_directory(self.scan_dir)
+        finder = DuplicateFileFinder(db_path=self.db_path)
+        self.assertEqual(finder.find_duplicates(), {})
+        self.assertEqual(finder.delete_duplicates(dry_run=True), [])
+        stats = finder.get_statistics()
+        self.assertEqual((stats["duplicate_groups"], stats["duplicate_files"]), (0, 0))
+
+    def test_negative_min_size(self):
+        with self.assertRaises(ValueError):
+            DuplicateFileFinder(db_path=self.db_path, min_size=-1)
+
+
 if __name__ == "__main__":
     unittest.main()
