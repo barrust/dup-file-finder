@@ -10,6 +10,16 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+    - uses: astral-sh/ruff-action@v4.1.0
+      with:
+        version: "0.17.8"
+        args: check --output-format=github
+    - run: ruff format --check --diff
+
   test:
     runs-on: ${{ matrix.os }}
     strategy:
