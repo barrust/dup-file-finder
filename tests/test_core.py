@@ -396,6 +396,14 @@ class TestDuplicateGroup(unittest.TestCase):
         for path in self.file_paths:
             self.assertFalse(os.path.exists(path))
 
+    def test_delete_duplicates_unknown_keep_path(self):
+        group = DuplicateGroup(hash_="dummyhash", file_size=self.file_size, file_paths=self.file_paths)
+        for keep_path in (0, os.path.join(self.temp_dir, "other.txt")):
+            with self.assertRaises(ValueError):
+                group.delete_duplicates(keep_path, dry_run=False)
+        for path in self.file_paths:
+            self.assertTrue(os.path.exists(path))
+
     def test_repr_and_getitem(self):
         group = DuplicateGroup(hash_="dummyhash", file_size=self.file_size, file_paths=self.file_paths)
         self.assertIn("DuplicateGroup", repr(group))
