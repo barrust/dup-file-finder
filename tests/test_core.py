@@ -4,10 +4,12 @@ Tests for deduper core functionality.
 
 import os
 import shutil
+import sqlite3
 import tempfile
 import unittest
 from dataclasses import FrozenInstanceError
 from pathlib import Path
+from unittest import mock
 
 from dup_file_finder import utils
 from dup_file_finder.core import DuplicateFileFinder, DuplicateGroup
@@ -479,6 +481,65 @@ class TestUtils(unittest.TestCase):
         # Try removing a non-existent file
         result_nonexistent = utils.safe_remove(test_file)
         self.assertFalse(result_nonexistent)
+
+
+class _TrackedConnection:
+    """Wraps a sqlite3 connection and records whether it was closed."""
+
+    def __init__(self, conn):
+        self._conn = conn
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+        self._conn.close()
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+
+class TestConnectionsClosed(unittest.TestCase):
+    """Database connections are closed even when an operation stops early."""
+
+    def setUp(self):
+        self.test_dir = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.test_dir, ignore_errors=True)
+        self.scan_dir = self.test_dir / "scan"
+        self.scan_dir.mkdir()
+        for name in ("a.txt", "b.txt"):
+            (self.scan_dir / name).write_text("same")
+        self.finder = DuplicateFileFinder(db_path=self.test_dir / "test.db")
+        self.finder.scan_directory(self.scan_dir)
+
+        self.connections = []
+        real_connect = sqlite3.connect
+
+        def tracked_connect(*args, **kwargs):
+            conn = _TrackedConnection(real_connect(*args, **kwargs))
+            self.connections.append(conn)
+            return conn
+
+        patcher = mock.patch("dup_file_finder.core.sqlite3.connect", side_effect=tracked_connect)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def assert_all_closed(self):
+        self.assertTrue(self.connections)
+        self.assertTrue(all(c.closed for c in self.connections))
+
+    def test_scan_directory_error(self):
+        with (
+            mock.patch("dup_file_finder.core.calculate_partial_hash", side_effect=RuntimeError("boom")),
+            self.assertRaises(RuntimeError),
+        ):
+            self.finder.scan_directory(self.scan_dir)
+        self.assert_all_closed()
+
+    def test_get_scanned_files_not_exhausted(self):
+        files = self.finder.get_scanned_files()
+        next(files)
+        files.close()
+        self.assert_all_closed()
 
 
 if __name__ == "__main__":

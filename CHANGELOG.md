@@ -7,6 +7,7 @@
 * Fix the return type annotation of `get_statistics_by_extension` (values include the human-readable `total_size` string)
 * Fix the quickstart example for deleting duplicates, which deleted every copy instead of keeping one
 * Use PEP 639 license metadata (`License-Expression: MIT`)
+* Close database connections when an operation fails or `get_scanned_files` is not fully consumed
 
 ### Version 0.0.3 (2026-01-06)
 
