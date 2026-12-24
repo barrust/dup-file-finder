@@ -2,17 +2,19 @@
 Tests for deduper core functionality.
 """
 
+import io
 import os
 import shutil
 import sqlite3
+import sys
 import tempfile
 import unittest
-from contextlib import closing
+from contextlib import closing, redirect_stderr
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 from unittest import mock
 
-from dup_file_finder import utils
+from dup_file_finder import cli, utils
 from dup_file_finder.core import DuplicateFileFinder, DuplicateGroup
 
 
@@ -490,10 +492,15 @@ class _TrackedConnection:
     def __init__(self, conn):
         self._conn = conn
         self.closed = False
+        self.commits = 0
 
     def close(self):
         self.closed = True
         self._conn.close()
+
+    def commit(self):
+        self.commits += 1
+        self._conn.commit()
 
     def __getattr__(self, name):
         return getattr(self._conn, name)
@@ -632,6 +639,80 @@ class TestFullHashErrors(unittest.TestCase):
         self.error = RuntimeError("bug")
         with self.assertRaises(RuntimeError):
             self.finder.scan_directory(self.scan_dir)
+
+
+class TestScanInputs(unittest.TestCase):
+    """scan_directory normalizes and validates its arguments."""
+
+    def setUp(self):
+        self.test_dir = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.test_dir, ignore_errors=True)
+        self.scan_dir = self.test_dir / "scan"
+        self.scan_dir.mkdir()
+        (self.scan_dir / "a.txt").write_text("a")
+        self.finder = DuplicateFileFinder(db_path=self.test_dir / "test.db")
+
+    def test_expands_user(self):
+        with mock.patch.dict(os.environ, {"HOME": str(self.test_dir), "USERPROFILE": str(self.test_dir)}):
+            self.assertEqual(self.finder.scan_directory("~/scan"), 1)
+        self.assertEqual(list(self.finder.get_scanned_files()), [str(self.scan_dir / "a.txt")])
+
+    def test_missing_directory(self):
+        with self.assertRaises(FileNotFoundError):
+            self.finder.scan_directory(self.test_dir / "missing")
+
+    def test_not_a_directory(self):
+        with self.assertRaises(NotADirectoryError):
+            self.finder.scan_directory(self.scan_dir / "a.txt")
+
+    def test_extensions_are_case_insensitive(self):
+        self.assertEqual(self.finder.scan_directory(self.scan_dir, extensions=[".TXT"]), 1)
+
+    def test_skipped_files_do_not_commit(self):
+        for i in range(20):
+            (self.scan_dir / f"skip{i}.bin").write_text(str(i))
+        connections = []
+        real_connect = sqlite3.connect
+
+        def tracked_connect(*args, **kwargs):
+            conn = _TrackedConnection(real_connect(*args, **kwargs))
+            connections.append(conn)
+            return conn
+
+        with mock.patch("dup_file_finder.core.sqlite3.connect", side_effect=tracked_connect):
+            self.finder.scan_directory(self.scan_dir, extensions=[".txt"])
+        # one commit after the files, one after the full hashes; none per skipped file
+        self.assertEqual(sum(c.commits for c in connections), 2)
+
+
+class TestCliErrors(unittest.TestCase):
+    """The CLI reports bad input as an error message, not a traceback."""
+
+    def setUp(self):
+        self.test_dir = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.test_dir, ignore_errors=True)
+        self.db_path = str(self.test_dir / "test.db")
+
+    def run_cli(self, *args):
+        stderr = io.StringIO()
+        with (
+            mock.patch.object(sys, "argv", ["dupFileFinder", "--db", self.db_path, *args]),
+            redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as ctx,
+        ):
+            cli.main()
+        return ctx.exception.code, stderr.getvalue()
+
+    def test_scan_missing_directory(self):
+        code, err = self.run_cli("scan", str(self.test_dir / "missing"))
+        self.assertEqual(code, 1)
+        self.assertIn("missing", err)
+
+    def test_database_settings_mismatch(self):
+        DuplicateFileFinder(db_path=self.db_path, algorithm="md5")
+        code, err = self.run_cli("stats")
+        self.assertEqual(code, 1)
+        self.assertIn("algorithm=md5", err)
 
 
 if __name__ == "__main__":

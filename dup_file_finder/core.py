@@ -130,15 +130,24 @@ class DuplicateFileFinder:
         """Scan a directory for files and store their information in the database.
 
         Args:
-            directory: Directory path to scan
+            directory: Directory path to scan; a leading ~ is expanded to the home directory
             recursive: Whether to scan subdirectories recursively
-            extensions: List of file extensions to include (e.g., ['.txt', '.jpg']). If None, include all files.
+            extensions: List of file extensions to include, case-insensitive (e.g., ['.txt', '.jpg']).
+                If None, include all files.
 
         Returns:
             Number of files scanned
+
+        Raises:
+            FileNotFoundError: If the directory does not exist
+            NotADirectoryError: If the path is not a directory
         """
-        if isinstance(directory, str):
-            directory = Path(directory)
+        directory = Path(directory).expanduser()
+        if not directory.exists():
+            raise FileNotFoundError(f"Directory not found: {directory}")
+        if not directory.is_dir():
+            raise NotADirectoryError(f"Not a directory: {directory}")
+        wanted = None if extensions is None else {ext.lower() for ext in extensions}
         with self._connect() as conn:
             cursor = conn.cursor()
             files_scanned = 0
@@ -150,12 +159,11 @@ class DuplicateFileFinder:
                     file_path = Path(root) / file
                     if self.ignore_hidden and file_path.name.startswith("."):
                         continue
-                    if extensions is None or file_path.suffix.lower() in extensions:
+                    if wanted is None or file_path.suffix.lower() in wanted:
                         self._store_file(cursor, file_path)
                         files_scanned += 1
-
-                    if files_scanned % self.batch_size == 0:
-                        conn.commit()
+                        if files_scanned % self.batch_size == 0:
+                            conn.commit()
             conn.commit()
 
             # After scanning, update full hashes for candidates

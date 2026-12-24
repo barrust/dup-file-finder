@@ -12,6 +12,9 @@
 * The database now stores the hash settings it was created with; opening it with different settings raises `ValueError`. Databases from earlier versions are treated as sha256 / 8 KB
 * Unsupported `algorithm` values raise `ValueError` instead of silently using sha256
 * Files that can't be read while computing full hashes are recorded in `unreadable_files`; unexpected errors are no longer silently ignored
+* `scan_directory` expands `~`, and raises `FileNotFoundError` / `NotADirectoryError` for a missing directory or a file instead of returning 0; the CLI prints these as errors
+* `scan_directory` matches `extensions` case-insensitively (`[".TXT"]` now matches `a.txt`)
+* `scan_directory` no longer commits to the database once per skipped file
 
 ### Version 0.0.3 (2026-01-06)
 
