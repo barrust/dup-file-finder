@@ -8,6 +8,9 @@
 * Fix the quickstart example for deleting duplicates, which deleted every copy instead of keeping one
 * Use PEP 639 license metadata (`License-Expression: MIT`)
 * Close database connections when an operation fails or `get_scanned_files` is not fully consumed
+* Fix `algorithm` and `partial_hash_size` being ignored: files were always hashed with sha256 and an 8 KB partial hash
+* The database now stores the hash settings it was created with; opening it with different settings raises `ValueError`. Databases from earlier versions are treated as sha256 / 8 KB
+* Unsupported `algorithm` values raise `ValueError` instead of silently using sha256
 
 ### Version 0.0.3 (2026-01-06)
 

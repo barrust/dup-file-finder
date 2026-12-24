@@ -9,6 +9,11 @@ from pathlib import Path
 
 from dup_file_finder.utils import calculate_hash, calculate_partial_hash, format_size, safe_remove
 
+_SUPPORTED_ALGORITHMS = ("md5", "sha256")
+
+# Settings used by databases created before they were stored (the configured values were ignored)
+_LEGACY_SETTINGS = {"algorithm": "sha256", "partial_hash_size": "8192"}
+
 
 class DuplicateFileFinder:
     """A class to find and manage duplicate files."""
@@ -37,7 +42,13 @@ class DuplicateFileFinder:
             partial_hash_size: Number of bytes to read for partial hashing, default 8KB
             ignore_hidden: Whether to ignore hidden files
             db_path: Path to the SQLite database file
+
+        Raises:
+            ValueError: If the algorithm is not supported, or the database was created with a different
+                algorithm or partial_hash_size
         """
+        if algorithm not in _SUPPORTED_ALGORITHMS:
+            raise ValueError(f"Unsupported algorithm {algorithm!r}; use one of {', '.join(_SUPPORTED_ALGORITHMS)}")
         if isinstance(db_path, str):
             db_path = Path(db_path).absolute()
         self.db_path = db_path
@@ -45,7 +56,7 @@ class DuplicateFileFinder:
         self.algorithm = algorithm
         self.partial_hash_size = partial_hash_size
         self.ignore_hidden = ignore_hidden
-        self._init_database()  # TODO: should we store settings in db?
+        self._init_database()
 
     def _connect(self) -> closing[sqlite3.Connection]:
         """Open the database; use as a context manager so the connection is always closed."""
@@ -86,7 +97,34 @@ class DuplicateFileFinder:
                 )
             """)
 
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS settings (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                )
+            """)
+            self._check_settings(cursor)
+
             conn.commit()
+
+    def _check_settings(self, cursor):
+        """Store the hash settings in a new database, or check they match the ones it was created with."""
+        stored = dict(cursor.execute("SELECT key, value FROM settings").fetchall())
+        if not stored:
+            has_files = cursor.execute("SELECT EXISTS (SELECT 1 FROM files)").fetchone()[0]
+            if has_files:
+                stored = dict(_LEGACY_SETTINGS)
+            else:
+                stored = {"algorithm": self.algorithm, "partial_hash_size": str(self.partial_hash_size)}
+            cursor.executemany("INSERT INTO settings (key, value) VALUES (?, ?)", stored.items())
+
+        current = {"algorithm": self.algorithm, "partial_hash_size": str(self.partial_hash_size)}
+        for key, value in current.items():
+            if stored.get(key) != value:
+                raise ValueError(
+                    f"Database {self.db_path} was created with {key}={stored.get(key)}, not {value}; "
+                    "use the same setting or a new database"
+                )
 
     def scan_directory(self, directory: Path | str, recursive: bool = True, extensions: list[str] | None = None) -> int:
         """Scan a directory for files and store their information in the database.
@@ -143,7 +181,7 @@ class DuplicateFileFinder:
             abs_path = str(file_path.resolve())
             filename = file_path.stem
             extension = file_path.suffix.lower()
-            partial_hash = calculate_partial_hash(file_path)
+            partial_hash = calculate_partial_hash(file_path, self.algorithm, self.partial_hash_size)
             cursor.execute(
                 """
                 INSERT OR REPLACE INTO files (path, filename, extension, partial_hash, hash, size)
@@ -235,7 +273,7 @@ class DuplicateFileFinder:
                     continue  # Full hash already computed
                 file_path = Path(path)
                 try:
-                    computed_hash = calculate_hash(file_path)
+                    computed_hash = calculate_hash(file_path, self.algorithm)
                     cursor.execute("UPDATE files SET hash = ? WHERE path = ?", (computed_hash, path))
                 except Exception:
                     continue
