@@ -15,6 +15,7 @@
 * `scan_directory` expands `~`, and raises `FileNotFoundError` / `NotADirectoryError` for a missing directory or a file instead of returning 0; the CLI prints these as errors
 * `scan_directory` matches `extensions` case-insensitively (`[".TXT"]` now matches `a.txt`)
 * `scan_directory` no longer commits to the database once per skipped file
+* Rescanning a directory removes files under it that no longer exist, so deleted files stop showing up as duplicates
 
 ### Version 0.0.3 (2026-01-06)
 

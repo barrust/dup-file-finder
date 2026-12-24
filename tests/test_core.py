@@ -715,5 +715,39 @@ class TestCliErrors(unittest.TestCase):
         self.assertIn("algorithm=md5", err)
 
 
+class TestRescan(unittest.TestCase):
+    """Rescanning a directory drops files that no longer exist, and nothing else."""
+
+    def setUp(self):
+        self.test_dir = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.test_dir, ignore_errors=True)
+        self.dir1 = self.test_dir / "dir1"
+        self.dir2 = self.test_dir / "dir2"
+        for d in (self.dir1, self.dir2):
+            d.mkdir()
+            (d / "a.txt").write_text("same")
+            (d / "b.txt").write_text("same")
+        (self.dir1 / "c.jpg").write_text("jpg")
+        self.finder = DuplicateFileFinder(db_path=self.test_dir / "test.db")
+        self.finder.scan_directory(self.dir1)
+        self.finder.scan_directory(self.dir2)
+
+    def test_deleted_file_is_dropped(self):
+        (self.dir1 / "b.txt").unlink()
+        self.finder.scan_directory(self.dir1)
+        self.assertNotIn(str(self.dir1 / "b.txt"), set(self.finder.get_scanned_files()))
+        paths = {p for group in self.finder.find_duplicates().values() for p in group}
+        self.assertEqual(paths, {str(self.dir1 / "a.txt"), str(self.dir2 / "a.txt"), str(self.dir2 / "b.txt")})
+
+    def test_other_directories_are_kept(self):
+        (self.dir2 / "b.txt").unlink()
+        self.finder.scan_directory(self.dir1)
+        self.assertIn(str(self.dir2 / "b.txt"), set(self.finder.get_scanned_files()))
+
+    def test_filtered_out_files_are_kept(self):
+        self.finder.scan_directory(self.dir1, extensions=[".txt"])
+        self.assertIn(str(self.dir1 / "c.jpg"), set(self.finder.get_scanned_files()))
+
+
 if __name__ == "__main__":
     unittest.main()
