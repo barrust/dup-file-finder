@@ -189,7 +189,7 @@ class DuplicateFileFinder:
                 """,
                 (abs_path, filename, extension, partial_hash, file_size),
             )
-        except (OSError, PermissionError) as e:
+        except OSError as e:  # includes PermissionError
             self._log_unreadable_file(cursor, file_path, type(e).__name__)
 
     def get_scanned_files(self) -> Iterator[str]:
@@ -275,8 +275,8 @@ class DuplicateFileFinder:
                 try:
                     computed_hash = calculate_hash(file_path, self.algorithm)
                     cursor.execute("UPDATE files SET hash = ? WHERE path = ?", (computed_hash, path))
-                except Exception:
-                    continue
+                except OSError as e:
+                    self._log_unreadable_file(cursor, file_path, type(e).__name__)
 
     def get_duplicate_groups(self) -> list["DuplicateGroup"]:
         """Get duplicate files as a list of DuplicateGroup.

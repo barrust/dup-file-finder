@@ -11,6 +11,7 @@
 * Fix `algorithm` and `partial_hash_size` being ignored: files were always hashed with sha256 and an 8 KB partial hash
 * The database now stores the hash settings it was created with; opening it with different settings raises `ValueError`. Databases from earlier versions are treated as sha256 / 8 KB
 * Unsupported `algorithm` values raise `ValueError` instead of silently using sha256
+* Files that can't be read while computing full hashes are recorded in `unreadable_files`; unexpected errors are no longer silently ignored
 
 ### Version 0.0.3 (2026-01-06)
 
