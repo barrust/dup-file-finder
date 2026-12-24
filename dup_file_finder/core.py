@@ -212,8 +212,9 @@ class DuplicateFileFinder:
         return duplicates
 
     def _update_partial_hashes(self, cursor):
-        """Find all (partial_hash, size) groups with more than one file, and for each,
-        compute and store full hashes for files missing them.
+        """Compute full hashes for files whose (partial_hash, size) collides with another file.
+
+        Files that already have a full hash are skipped.
         """
         cursor.execute(
             """
