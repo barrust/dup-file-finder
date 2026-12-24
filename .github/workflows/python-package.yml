@@ -44,6 +44,6 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        python -m pip install pytest -e .
+        python -m pip install pytest pytest-cov -e .
     - name: Test with pytest
-      run: pytest
+      run: pytest --cov=dup_file_finder --cov-report=term-missing
