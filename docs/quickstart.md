@@ -40,7 +40,7 @@ for hash, duplicates in finder.find_duplicates().items():
 ```python
 from dup_file_finder import DuplicateFileFinder
 
-directories = ["/path/to/your/directory", "~/other/path/to/scan"]
+directories = ["/path/to/your/directory", "/path/to/other/directory"]
 
 finder = DuplicateFileFinder()
 for d in directories:
@@ -77,7 +77,7 @@ files_scanned = finder.scan_directory("/path/to/dir")
 ```python
 from dup_file_finder import DuplicateFileFinder
 
-directories = ["/path/to/your/directory", "~/other/path/to/scan"]
+directories = ["/path/to/your/directory", "/path/to/other/directory"]
 
 finder = DuplicateFileFinder()
 for d in directories:
@@ -85,7 +85,7 @@ for d in directories:
     print(f"Scanned {files_scanned} files.")
 
 for _, duplicates in finder.find_duplicates().items():
-    duplicates.delete_duplicates(0, dry_run=False)  # deletes all but the first one listed
+    duplicates.delete_duplicates_alt(0, dry_run=False)  # deletes all but the first one listed
 ```
 
 ## Next Steps
