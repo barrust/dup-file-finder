@@ -826,6 +826,22 @@ class TestVerifyBeforeDelete(unittest.TestCase):
         self.b.unlink()
         self.assertEqual(self.finder.delete_duplicates(keep_first=True, dry_run=True), [str(self.c)])
 
+    def test_hash_collision_is_not_deleted(self):
+        # Simulate two different files with the same hash (MD5 collisions can be crafted on purpose)
+        scan_dir = self.test_dir / "collision"
+        scan_dir.mkdir()
+        (scan_dir / "x.bin").write_bytes(b"content one")
+        (scan_dir / "y.bin").write_bytes(b"content two")
+        finder = DuplicateFileFinder(db_path=self.test_dir / "collision.db", algorithm="md5")
+        with (
+            mock.patch("dup_file_finder.core.calculate_partial_hash", return_value="0" * 32),
+            mock.patch("dup_file_finder.core.calculate_hash", return_value="0" * 32),
+        ):
+            finder.scan_directory(scan_dir)
+            self.assertEqual(len(finder.find_duplicates()), 1)
+            self.assertEqual(finder.delete_duplicates(keep_first=True, dry_run=False), [])
+        self.assertEqual((scan_dir / "y.bin").read_bytes(), b"content two")
+
     def replace_with_symlink(self, path, target):
         path.unlink()
         try:

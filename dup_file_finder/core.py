@@ -1,5 +1,6 @@
 """Core functionality for finding duplicate files."""
 
+import filecmp
 import os
 import sqlite3
 import stat
@@ -554,7 +555,7 @@ class DuplicateGroup:
         deleted_files = []
         for file_path in self.file_paths:
             if keep_path is None or file_path != keep_path:
-                if not self._unchanged(file_path):
+                if not self._unchanged(file_path) or not self._same_content(keep_path, file_path):
                     continue
                 if not dry_run:
                     if safe_remove(file_path):
@@ -562,6 +563,19 @@ class DuplicateGroup:
                 else:
                     deleted_files.append(file_path)
         return deleted_files
+
+    def _same_content(self, keep_path: str | None, file_path: str) -> bool:
+        """Return True if the file is byte-for-byte identical to the kept file.
+
+        A matching hash alone is not proof (MD5 collisions can be crafted), so checked groups compare contents
+        before deleting. Unchecked groups, and deleting every copy (no kept file), skip this.
+        """
+        if self.algorithm is None or keep_path is None:
+            return True
+        try:
+            return filecmp.cmp(keep_path, file_path, shallow=False)
+        except OSError:
+            return False
 
     def _unchanged(self, file_path: str) -> bool:
         """Return True if the file is still the scanned file and has the group's hash.
