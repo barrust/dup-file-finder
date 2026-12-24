@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### Version 0.1.0
 
 * Drop support for Python 3.10 (end of life); Python 3.11 or newer is required
 * Add support for Python 3.15
