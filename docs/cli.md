@@ -24,7 +24,7 @@ Scan a directory for files and add them to the database.
 **Usage:**
 
 ```sh
-dupFileFinder scan [directory] [--no-recursive]
+dupFileFinder scan <directory> [--no-recursive]
 ```
 
 - `directory` (required): Directory to scan.

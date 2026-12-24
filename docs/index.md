@@ -17,7 +17,7 @@ pip install dup-file-finder
 
 ## Usage
 
-Use the `cli` if want to use the default implementation. See [the CLI documentation](cli.md) for details.
+Use the `cli` if you want to use the default implementation. See [the CLI documentation](cli.md) for details.
 
 Or use the library portion to incorporate the logic into your own script or program. See the [quickstart](quickstart.md) and the [API documentation](api.md) for more details.
 

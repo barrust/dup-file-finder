@@ -1,8 +1,16 @@
 # Changelog
 
-### Version 0.0.3 (2025-01-06)
+### Unreleased
 
-* Add `GroupDuplicates` class to make library usage easier
+* Drop support for Python 3.10 (end of life); Python 3.11 or newer is required
+* Add support for Python 3.15
+* Fix the return type annotation of `get_statistics_by_extension` (values include the human-readable `total_size` string)
+* Fix the quickstart example for deleting duplicates, which deleted every copy instead of keeping one
+* Use PEP 639 license metadata (`License-Expression: MIT`)
+
+### Version 0.0.3 (2026-01-06)
+
+* Add `DuplicateGroup` class to make library usage easier
 
 ``` python
 dff = DuplicateFileFinder()

@@ -30,9 +30,9 @@ files_scanned = finder.scan_directory("/path/to/your/directory")
 print(f"Scanned {files_scanned} files.")
 
 for hash, duplicates in finder.find_duplicates().items():
-  print(f"Duplicate group: {hash}")
-  for filepath in duplicates.file_paths:
-    print(f"  {filepath}")
+    print(f"Duplicate group: {hash}")
+    for filepath in duplicates.file_paths:
+        print(f"  {filepath}")
 ```
 
 #### Example: Scanning Multiple Directories
@@ -40,17 +40,17 @@ for hash, duplicates in finder.find_duplicates().items():
 ```python
 from dup_file_finder import DuplicateFileFinder
 
-directories = ["/path/to/your/directory", "~/other/path/to/scan"]
+directories = ["/path/to/your/directory", "/path/to/other/directory"]
 
 finder = DuplicateFileFinder()
 for d in directories:
-  files_scanned = finder.scan_directory(d)
-  print(f"Scanned {files_scanned} files.")
+    files_scanned = finder.scan_directory(d)
+    print(f"Scanned {files_scanned} files.")
 
 for hash, duplicates in finder.find_duplicates().items():
-  print(f"Duplicate group: {hash}")
-  for filepath in duplicates.file_paths:
-    print(f"  {filepath}")
+    print(f"Duplicate group: {hash}")
+    for filepath in duplicates.file_paths:
+        print(f"  {filepath}")
 ```
 
 ### Filtering by File Extension
@@ -77,15 +77,20 @@ files_scanned = finder.scan_directory("/path/to/dir")
 ```python
 from dup_file_finder import DuplicateFileFinder
 
-directories = ["/path/to/your/directory", "~/other/path/to/scan"]
+directories = ["/path/to/your/directory", "/path/to/other/directory"]
 
 finder = DuplicateFileFinder()
 for d in directories:
-  files_scanned = finder.scan_directory(d)
-  print(f"Scanned {files_scanned} files.")
+    files_scanned = finder.scan_directory(d)
+    print(f"Scanned {files_scanned} files.")
 
-for _, duplicates in finder.find_duplicates().items():
-  duplicates.delete_duplicates(0, dry_run=False)  # deletes all but the first one listed
+# Dry run first: returns the files that would be deleted, keeping the first file (alphabetically) in each group
+to_delete = finder.delete_duplicates(keep_first=True, dry_run=True)
+print(f"Would delete {len(to_delete)} files")
+
+# Delete them and remove them from the database
+deleted = finder.delete_duplicates(keep_first=True, dry_run=False)
+print(f"Deleted {len(deleted)} files")
 ```
 
 ## Next Steps

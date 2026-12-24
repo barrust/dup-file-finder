@@ -1,6 +1,4 @@
-"""
-Utility functions for deduper.
-"""
+"""Utility functions for deduper."""
 
 import hashlib
 import os
@@ -8,7 +6,7 @@ from pathlib import Path
 
 
 def format_size(size_bytes: int) -> str:
-    """Format byte size to human-readable format
+    """Format byte size to human-readable format.
 
     Args:
         size_bytes (int): Size in bytes
@@ -44,6 +42,7 @@ def calculate_hash(file_path: Path, algorithm: str = "sha256", chunk_size: int =
 
 def calculate_partial_hash(file_path: Path, algorithm: str = "sha256", num_bytes: int = 8192) -> str:
     """Calculate the hash of the first num_bytes of a file using the specified algorithm.
+
     Args:
         file_path (Path): Path to the file
         algorithm (str): Hash algorithm ('md5' or 'sha256')

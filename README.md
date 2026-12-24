@@ -22,6 +22,8 @@ A Python library to find and manage duplicate files. It scans directories, ident
 
 ## Installation
 
+Requires Python 3.11 or newer.
+
 From PyPi
 
 ```bash

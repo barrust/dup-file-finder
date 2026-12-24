@@ -19,7 +19,8 @@ class TestDuplicateFileFinder(unittest.TestCase):
     def setUp(self):
         """Set up test fixtures."""
         tmp = tempfile.mkdtemp()
-        self.test_dir = Path(tmp)
+        # The library stores resolved paths; resolve here too (macOS /var -> /private/var, Windows 8.3 names)
+        self.test_dir = Path(tmp).resolve()
         self.scan_dir = self.test_dir / "scan"
         os.makedirs(self.scan_dir, exist_ok=True)
         self.db_path = os.path.join(self.test_dir, "test.db")
