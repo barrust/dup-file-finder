@@ -1,5 +1,10 @@
 # Changelog
 
+### Unreleased
+
+* Drop support for Python 3.10 (end of life); Python 3.11 or newer is required
+* Add support for Python 3.15
+
 ### Version 0.0.3 (2025-01-06)
 
 * Add `GroupDuplicates` class to make library usage easier
